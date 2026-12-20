@@ -59,6 +59,7 @@ _NIE_ZACHCIANKA = re.compile(r"francusk|drożdż|surimi|krab|rybn|tortellini|pie
 
 def _czysc_nazwe(n: str) -> str:
     """Resztki gramatury z OCR na końcu nazwy: „Ciasto, 3809” (380 g), „Mini serniki; szt”."""
+    n = re.sub(r"\*+", "", n)   # przypisy z gazetki („zero cukru**”)
     return re.sub(r"[,;]?\s*(\d{2,4}\s*[gG9]|\d{2,4}9|szt\.?)\s*$", "", n).strip(" ,;")
 
 
@@ -162,7 +163,7 @@ def zbuduj(oferty: list[Oferta], budzet: float = 150, osoby: int = 2, data_start
     for o in oferty:
         if o.sklep in sklepy and czy_napoj_zero(o):
             napoje.append({"id": re.sub(r"\W+", "_", f"{o.sklep}_{o.nazwa}_{o.ilosc:g}".lower()).strip("_"),
-                           "sklep": o.sklep, "nazwa": o.nazwa, "cena": o.cena, "cena_reg": o.cena_regularna,
+                           "sklep": o.sklep, "nazwa": _czysc_nazwe(o.nazwa), "cena": o.cena, "cena_reg": o.cena_regularna,
                            "ml": o.ilosc, "war": o.warunek, "rodzaj": rodzaj_napoju(o.nazwa),
                            "img": f"img/produkty/napoj_{rodzaj_napoju(o.nazwa)}.webp",
                            "od": o.wazna_od.isoformat() if o.wazna_od else None,
