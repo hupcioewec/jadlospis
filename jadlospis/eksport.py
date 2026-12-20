@@ -37,6 +37,9 @@ NATURALNE = {
 _ZERO = re.compile(r"\b(zero|max|bez cukr\w*|zero cukru|0 ?kcal|light|lekki|0[,.]0 ?%|0 ?%)(?!\w)", re.I)
 _NIE_NAPOJ = re.compile(r"mleko|jogurt|kefir|maślank|maslank|śmietan|smietan|majonez|sos|ketchup|syrop|olej", re.I)
 _RODZAJ_NAPOJU = [
+    ("sok_jablko", re.compile(r"(sok|nektar)\w*\s.*jabł|jabłk\w*\s.*(sok|nektar)", re.I)),
+    ("sok", re.compile(r"\bsok|nektar|smoothie", re.I)),
+    ("pomaranczowy", re.compile(r"fanta|mirinda|oranż|pomarańcz|orange", re.I)),
     ("cola", re.compile(r"cola|pepsi", re.I)),
     ("energetyk", re.compile(r"energ|tiger|monster|red ?bull|black", re.I)),
     ("herbata", re.compile(r"ice ?tea|herbat|lipton|nestea", re.I)),

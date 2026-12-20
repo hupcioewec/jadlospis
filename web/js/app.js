@@ -445,8 +445,32 @@ function renderUstawienia() {
     <div id="zaproszenie"></div>
     <label class="pole"><span>Masz kod od drugiej osoby? Wpisz go tutaj</span><input data-kod placeholder="np. K7M2PX9Q" autocapitalize="characters"></label>
     <div class="przyciski"><button class="btn" data-dolacz>Dołącz do gospodarstwa</button></div>
+    <h2 class="sekcja">Dane</h2>
+    <p class="drobne">Działa dla obu osób w gospodarstwie.</p>
+    <div class="przyciski"><button class="btn" data-czysc="tydzien">Wyczyść dane tygodnia</button></div>
+    <div class="przyciski"><button class="btn uwaga" data-czysc="wszystko">Wyczyść wszystko</button></div>
     <p class="ai">Zdjęcia wygenerowane przez AI. Ceny z gazetek odczytane automatycznie: sprawdzaj je na półce.</p>
   </div></div>`;
+}
+
+// czyszczenie danych: tydzień albo wszystko (członkowie, ustawienia i kod zaproszenia zostają)
+const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki'];
+function wyczysc(co) {
+  if (co === 'tydzien') store.ustaw(`tyg/${D0.start}`, null);
+  else for (const k of CZYSC_WSZYSTKO) store.ustaw(k, null);
+  wybieranie = false; render();
+}
+function arkuszCzyszczenia(co) {
+  const wszystko = co === 'wszystko';
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Wyczyść dane"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>${wszystko ? 'Wyczyścić wszystko?' : 'Wyczyścić dane tygodnia?'}</h2>
+    ${wszystko
+      ? `<p>Usunę dla was obojga: plany wszystkich tygodni, paragony, historię napojów, skarbonkę, ulubione, zapamiętane skróty z paragonów i wasze zdjęcia dań. Zostają ustawienia i połączenie z drugą osobą. <b>Tego nie da się cofnąć.</b></p>
+         <label class="pole"><span>Wpisz USUŃ, żeby potwierdzić</span><input data-potw autocapitalize="characters" autocomplete="off"></label>
+         <p class="drobne" id="czysc-blad" hidden style="color:var(--zielony)">Wpisz słowo USUŃ.</p>`
+      : `<p>Usunę wybrane dania, propozycje, odhaczenia, „mam w domu” oraz napoje i zachcianki dodane do listy w tym tygodniu. Paragony, skarbonka, ulubione i zdjęcia zostają.</p>`}
+    <div class="przyciski"><button class="btn" data-zamknij>Anuluj</button><button class="btn glowny" data-czyscok="${co}">${wszystko ? 'Usuń wszystko' : 'Wyczyść tydzień'}</button></div>
+  </div></div>`);
 }
 
 function otworzPrzepis(id) {
@@ -631,6 +655,11 @@ document.addEventListener('click', async e => {
   if (d.usunwpis) { if (confirm('Usunąć ten wpis ze skarbonki?')) { store.ustaw(`skarbonka/wpisy/${d.usunwpis}`, null); if (d.usunwpis.startsWith('t_')) store.ustaw(`skarbonka/rozliczone/${d.usunwpis.slice(2)}`, null); } return; }
   if (d.przepis && !e.target.closest('.akcje')) { otworzPrzepis(d.przepis); return; }
   if ('wybieraj' in d) { zacznijWybor(); return; }
+  if (d.czysc) { arkuszCzyszczenia(d.czysc); return; }
+  if (d.czyscok) {
+    if (d.czyscok === 'wszystko' && $('[data-potw]')?.value.trim().toUpperCase() !== 'USUŃ') { $('[data-potw]').focus(); $('#czysc-blad').hidden = false; return; }
+    wyczysc(d.czyscok); zamknijArkusz(); return;
+  }
   if ('zamknijwybor' in d) { wybieranie = false; render(); return; }
   if (d.zaznacz) {
     const pole = D.dania[d.zaznacz].typ === 'zupa' ? 'z' : 'o', on = !!tyg().zazn?.[pole]?.[d.zaznacz];
