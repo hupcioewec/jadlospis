@@ -768,6 +768,23 @@ async function start() {
     try { await store.dolacz(kod); toast('Dołączono do gospodarstwa'); } catch (er) { toast(er.message); }
     history.replaceState(null, '', location.pathname);
   }
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const mialKontroler = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // sprawdzaj nowe wersje przy powrocie do apki i co 30 min
+      const sprawdz = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) sprawdz(); });
+      setInterval(sprawdz, 30 * 60 * 1000);
+    }).catch(() => {});
+    // nowy service worker przejął stronę: pasek „Jest nowa wersja – Odśwież”
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!mialKontroler || $('#nowa-wersja')) return;
+      const b = document.createElement('div');
+      b.id = 'nowa-wersja'; b.className = 'nowa-wersja';
+      b.innerHTML = '<span>Jest nowa wersja apki</span><button class="btn glowny maly">Odśwież</button>';
+      b.querySelector('button').onclick = () => location.reload();
+      document.body.append(b);
+    });
+  }
 }
 start();

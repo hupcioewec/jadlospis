@@ -3,6 +3,8 @@
 const V = '12.12.0';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 const LS_STAN = 't150-stan', LS_HID = 't150-hid', LS_KOLEJKA = 't150-kolejka';
+// gałęzie stanu synchronizowane na żywo (bez „pliki”)
+const KLUCZE = ['members', 'ust', 'tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'kod', 'zalozono', 'zdj'];
 const ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const bezpiecznyKlucz = s => String(s).replace(/[.#$\[\]\/]/g, '_').slice(0, 200);
@@ -23,6 +25,7 @@ export class Store {
     this.tryb = 'lokalny';      // lokalny | laczenie | online | offline
     this.sluchacze = new Set();
     this.fb = null;
+    this.pliki = new Map();
   }
 
   onChange(cb) { this.sluchacze.add(cb); cb(this.stan); return () => this.sluchacze.delete(cb); }
@@ -70,17 +73,39 @@ export class Store {
     db.set(db.ref(baza, `households/${hid}`), dane).catch(e => { this.blad = String(e?.message || e); this._emit(); });
   }
 
+  // Subskrybujemy gałęzie osobno: duże pliki (zdjęcia, skany paragonów) w „pliki” pobieramy tylko na żądanie.
   _subskrybuj() {
     const { db, baza } = this.fb;
-    if (this.odpinanie) this.odpinanie();
-    this.odpinanie = db.onValue(db.ref(baza, `households/${this.hid}`), s => {
+    if (this.odpinanie) this.odpinanie.forEach(f => f());
+    this.odpinanie = KLUCZE.map(k => db.onValue(db.ref(baza, `households/${this.hid}/${k}`), s => {
       const v = s.val();
-      if (!v) return;
-      this.stan = v;
+      if (v === null) delete this.stan[k]; else this.stan[k] = v;
       // zapisy, które jeszcze nie doszły do serwera, nakładamy na stan z serwera (nic się samo nie odklikuje)
-      for (const { sciezka, wartosc } of this.kolejka) ustawSciezke(this.stan, sciezka, wartosc);
+      for (const { sciezka, wartosc } of this.kolejka) if (sciezka === k || sciezka.startsWith(k + '/')) ustawSciezke(this.stan, sciezka, wartosc);
       this._zapiszLokalnie(); this._emit();
-    }, e => { this.blad = String(e?.message || e); this._emit(); });
+    }, e => { this.blad = String(e?.message || e); this._emit(); }));
+  }
+
+  // ---------- pliki (base64 w households/{hid}/pliki/{id}), poza głównym stanem ----------
+  async zapiszPlik(id, dane) {
+    this.pliki.set(id, dane);
+    if (!this.fb) return;
+    const { db, baza } = this.fb;
+    await db.set(db.ref(baza, `households/${this.hid}/pliki/${id}`), dane);
+  }
+  async pobierzPlik(id) {
+    if (this.pliki.has(id)) return this.pliki.get(id);
+    if (!this.fb) return null;
+    const { db, baza } = this.fb;
+    const v = (await db.get(db.ref(baza, `households/${this.hid}/pliki/${id}`))).val();
+    if (v) this.pliki.set(id, v);
+    return v;
+  }
+  usunPlik(id) {
+    this.pliki.delete(id);
+    if (!this.fb) return;
+    const { db, baza } = this.fb;
+    db.set(db.ref(baza, `households/${this.hid}/pliki/${id}`), null).catch(e => { this.blad = String(e?.message || e); this._emit(); });
   }
 
   /** Zapis jednej ścieżki względem gospodarstwa, np. ustaw('tyg/2026-12-18/odh/cebula', true). */
