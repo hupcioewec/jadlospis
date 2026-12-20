@@ -56,7 +56,7 @@ with sync_playwright() as p:
     zrzut(s, "14_jadlospis_ze_skarbonka")
     s.click("[data-wybieraj]")
     zrzut(s, "15_rozlicz_tydzien")
-    s.click("[data-wrzuc]")
+    s.click("[data-wrzuc]" if s.locator("[data-wrzuc]").count() else "[data-pomin]")
     s.goto(f"{URL}?lokalnie&tab=skarbonka", wait_until="networkidle")
     if s.locator("[data-zach]").count():
         s.locator("[data-zach]").first.click()

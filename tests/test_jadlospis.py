@@ -193,7 +193,8 @@ def test_eksport_tydzien(oferty, tmp_path):
     assert sum(1 for v in d["dania"].values() if v["typ"] == "obiad") >= 20
     assert "pieczarki" in d["dania"]["pieczarkowa"]["psujace"] and d["dania"]["tofu_stirfry"]["bialko"]
     assert {v["typ"] for v in d["dania"].values()} == {"obiad", "zupa"}
-    assert d["skladniki"]["olej"]["dom"] and d["skladniki"]["olej"]["grupa"] == "Masz w domu"
+    assert not d["skladniki"]["olej"]["dom"] and d["skladniki"]["olej"]["zr"], "domyślnie nic nie jest w domu"
+    assert all(s["grupa"] != "Masz w domu" for s in d["skladniki"].values())
     assert any(n["nazwa"] == "Coca-Cola Zero" and n["rodzaj"] == "cola" for n in d["napoje"])
     assert naturalna_ilosc("cebula", 560, "g") == "5 szt." and naturalna_ilosc("czosnek", 80, "g") == "2 główki"
     assert not czy_napoj_zero(Oferta(sklep="N", nazwa="Jogurt light", cena=2, ilosc=400, jednostka="ml"))

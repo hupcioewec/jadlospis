@@ -120,7 +120,8 @@ def zbuduj(oferty: list[Oferta], budzet: float = 150, osoby: int = 2, data_start
            sklepy_domyslne: tuple[str, ...] = ("Biedronka",)) -> dict:
     """sklepy = z jakich sklepów zapisać oferty; sklepy_domyslne = włączone w apce na start."""
     ust = Ustawienia(budzet=budzet, osoby=osoby, dni=7, posilki=("zupa", "obiad"), sklepy=sklepy,
-                     wegetarianskie=True, oszczednosc=0.0, data_startu=data_startu)
+                     wegetarianskie=True, oszczednosc=0.0, data_startu=data_startu,
+                     mam_w_domu=frozenset())  # w apce nic nie jest z góry „w domu”: użytkownik zaznacza sam
     pl = Planer(oferty, ust)
     zupy = sorted([p for p in pl.przepisy if "zupa" in p.posilki], key=lambda p: (-p.ocena, p.id))
     obiady = sorted([p for p in pl.przepisy if "obiad" in p.posilki and "zupa" not in p.posilki],
@@ -140,10 +141,10 @@ def zbuduj(oferty: list[Oferta], budzet: float = 150, osoby: int = 2, data_start
         dom = k in ust.mam_w_domu
         skladniki[k] = {
             "nazwa": s.nazwa, "j": s.jednostka, "dom": dom,
-            "grupa": "Masz w domu" if dom else KATEGORIA_NA_GRUPE.get(s.kategoria, "Suche produkty"),
+            "grupa": KATEGORIA_NA_GRUPE.get(s.kategoria, "Suche produkty"),
             "naturalne": list(NATURALNE[k][:2]) if k in NATURALNE else None,
             "img": f"img/produkty/{k}.webp",
-            "zr": [] if dom else _zrodla(pl, k),
+            "zr": _zrodla(pl, k) if pl.zrodla.get(k) else [],
         }
 
     dni = []

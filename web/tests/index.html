@@ -2,7 +2,7 @@
 <body style="font:16px system-ui;padding:20px"><h1>Testy JS</h1><pre id="out">…</pre>
 <script type="module">
 import { parsuj } from '../js/paragon.js';
-import { naturalna, zrKoszt } from '../js/koszty.js';
+import { naturalna, zrKoszt, listaZakupow } from '../js/koszty.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -30,6 +30,14 @@ eq('rozkład: 2 zupy na pierwszych dniach', plan.map(x => !!x.z), [true, true, f
 eq('rozkład: dania ≥60 min w weekend, jeśli się mieszczą', plan.every((x, i) => D.dania[x.o].czas < 60 || D.dni[i].weekend) || siedem.filter(id => D.dania[id].czas >= 60).length > D.dni.filter(d => d.weekend).length, true);
 eq('rozkład nie gorszy niż kolejność wyboru', karaUlozenia(D, plan.map(x => x.o)) <= karaUlozenia(D, siedem), true);
 eq('rozkład 3 dań: puste dni na końcu', rozloz(D, siedem.slice(0, 3)).map(x => !!x.o), [true, true, true, false, false, false, false]);
+// mam w domu: zostaje w kategorii, nie liczy się do kosztu; domyślnie nic nie jest w domu
+{ const w = D.dni.map((_, i) => ({ o: pula.obiady[i], z: null, x: [] }));
+  const l0 = listaZakupow(D, w, 2, 1), k = l0.find(p => p.koszt > 0).k;
+  const l1 = listaZakupow(D, w, 2, 1, { [k]: true }), p1 = l1.find(p => p.k === k);
+  eq('mam w domu: domyślnie nic', l0.some(p => p.dom), false);
+  eq('mam w domu: ta sama kategoria, koszt 0', [p1.grupa, p1.koszt, p1.dom], [l0.find(p => p.k === k).grupa, 0, true]);
+  eq('mam w domu: suma mniejsza', l1.reduce((a, p) => a + p.koszt, 0) < l0.reduce((a, p) => a + p.koszt, 0), true);
+  eq('brak grupy „Masz w domu”', l0.some(p => p.grupa === 'Masz w domu'), false); }
 // skarbonka
 let r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [], planJedzenie: 120.5, planNapoje: 10 });
 eq('skarbonka: bez paragonów z planu, szacunkowo', [r.roznica, r.doWrzucenia, r.szac], [49.5, 49.5, true]);

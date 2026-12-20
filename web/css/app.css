@@ -217,3 +217,14 @@ b.plus{color:var(--ok)}b.minus{color:var(--zielony2)}
 .skarb .saldo.ujemne{color:var(--zielony2)}
 .starcza{color:var(--ok);font-weight:600}.brakuje{color:var(--zielony2);font-weight:600}
 .ik-zach{font-size:26px;width:44px;height:44px;border-radius:12px;background:var(--jasny);display:grid;place-items:center;flex:none}
+/* mam w domu */
+.poz .dom{width:42px;height:42px;flex:none;border-radius:12px;border:1px solid var(--linia);background:#fff;font-size:19px;display:grid;place-items:center;padding:0;filter:grayscale(1);opacity:.55}
+.poz .dom.on{filter:none;opacity:1;background:var(--jasny);border-color:var(--zielony)}
+.poz .dom.hint{filter:none;opacity:.8;border-style:dashed;border-color:var(--zielony)}
+.poz.wdomu .nz,.poz.wdomu .il,.poz.wdomu .ikp{opacity:.5}
+.poz.wdomu .sk{color:var(--zielony2)}
+/* wiersz listy: węższa kolumna ilości, żeby nazwa miała miejsce */
+.poz{gap:9px}
+.poz .ikp{width:38px;height:38px}
+.poz .il{white-space:normal;max-width:84px;font-size:13px;line-height:1.25}
+.poz .dom{width:40px;height:40px}

@@ -58,14 +58,20 @@ export function potrzeby(dane, dania, osoby, porcje) {
  * Lista zakupów: [{k, nazwa, grupa, j, potrzeba, ilosc (tekst), zrodlo, koszt, bezPromo, dom}]
  * Koszt bez promocji = to samo kupione w „dowolnym sklepie”.
  */
-export function listaZakupow(dane, wybor, osoby, porcje) {
+/**
+ * Lista zakupów. mam = { klucz: true/false } – co użytkownik ma w domu (nadpisuje domyślne „dom” ze składnika).
+ * Produkt, który masz w domu, zostaje w swojej kategorii, ale nie wlicza się do kosztu.
+ */
+export function listaZakupow(dane, wybor, osoby, porcje, mam = {}) {
   const q = potrzeby(dane, wybraneDania(dane, wybor), osoby, porcje);
   const lista = [];
   for (const [k, ile] of Object.entries(q)) {
     const sk = dane.skladniki[k];
     if (!sk) continue;
-    if (sk.dom || !sk.zr.length) {
-      lista.push({ k, nazwa: sk.nazwa, grupa: 'Masz w domu', j: sk.j, potrzeba: ile, ilosc: fmtIlosc(ile, sk.j), koszt: 0, bezPromo: 0, dom: true, img: sk.img });
+    const wDomu = !!mam[k];   // domyślnie nic nie jest „w domu”
+    const grupa = sk.grupa === 'Masz w domu' ? 'Suche produkty' : sk.grupa;
+    if (wDomu || !sk.zr.length) {
+      lista.push({ k, nazwa: sk.nazwa, grupa, j: sk.j, potrzeba: ile, ilosc: naturalna(sk.naturalne, ile) || fmtIlosc(ile, sk.j), koszt: 0, bezPromo: 0, dom: wDomu, bezCeny: !sk.zr.length, img: sk.img });
       continue;
     }
     const b = najtaniej(sk, ile);
@@ -75,7 +81,7 @@ export function listaZakupow(dane, wybor, osoby, porcje) {
     const ilosc = b.n != null
       ? (nat && b.z.opak >= 1000 && sk.j === 'g' ? nat : `${b.n} opak.${b.z.opak && sk.j !== 'szt' ? ` (${fmtIlosc(b.n * b.z.opak, sk.j)})` : ''}`)
       : (nat || fmtIlosc(b.kupic, sk.j));
-    lista.push({ k, nazwa: sk.nazwa, grupa: sk.grupa, j: sk.j, potrzeba: ile, ilosc, zrodlo: b.z, koszt: b.koszt,
+    lista.push({ k, nazwa: sk.nazwa, grupa, j: sk.j, potrzeba: ile, ilosc, zrodlo: b.z, koszt: b.koszt,
                  bezPromo: Math.max(bezPromo, b.koszt), dom: false, img: sk.img });
   }
   return lista.sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
@@ -86,7 +92,7 @@ export function kosztDaniaOsobno(dane, id, osoby, porcje) {
   let suma = 0, zuzyte = 0;
   for (const [k, v] of Object.entries(dane.dania[id].skl)) {
     const sk = dane.skladniki[k];
-    if (!sk || sk.dom || !sk.zr.length) continue;
+    if (!sk || !sk.zr.length) continue;
     const q = v * osoby * porcje;
     suma += najtaniej(sk, q, sk.j === 'g' ? 500 : 0).koszt;
     zuzyte += q * Math.min(...sk.zr.filter(z => (z.min || 1) === 1).map(z => z.cena / z.opak).concat([Infinity]));
