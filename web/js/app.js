@@ -2,6 +2,7 @@ import { Store, bezpiecznyKlucz } from './store.js';
 import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej } from './koszty.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
+import { zmniejsz } from './obrazy.js';
 import { ulozPule, rozloz } from './plan.js';
 import { resztaTygodnia, saldo, doRozliczenia, paragonyTygodnia, plusDni } from './skarbonka.js';
 
@@ -400,10 +401,10 @@ function renderParagony() {
   <label class="btn glowny" style="display:block;text-align:center">📷 Dodaj paragon<input type="file" accept="image/*,application/pdf" data-plik hidden></label>
   <div id="ocr"></div>
   <h2 class="sekcja">Zapisane</h2>
-  ${lista.length ? lista.map(([id, p]) => `<div class="paragon"><div class="srodek"><b>${zl(p.suma || 0)}</b> · ${esc(p.sklep || 'sklep')}
+  ${lista.length ? lista.map(([id, p]) => `<div class="paragon" data-paragon="${esc(id)}" role="button" tabindex="0"><span class="ik-par">🧾</span><div class="srodek"><b>${zl(p.suma || 0)}</b> · ${esc(p.sklep || 'sklep')}
       <div class="drobne">${esc(p.data || '')} · jedzenie ${zl(p.jedzenie || 0)} · napoje ${zl(p.napoje || 0)}${p.zachcianki ? ` · zachcianki ${zl(p.zachcianki)}` : ''} · ${p.pozycje?.length || 0} pozycji</div></div>
-      <button class="ikbtn" data-usunparagon="${esc(id)}" aria-label="Usuń paragon">🗑️</button></div>`).join('') : '<p class="puste">Jeszcze nie ma paragonów.</p>'}
-  <p class="drobne">Odczyt działa w przeglądarce (Tesseract.js), zdjęcie nie jest nigdzie wysyłane. Najlepiej działa e-paragon (PDF) albo równe, ostre zdjęcie.</p>`;
+      <span class="str">›</span></div>`).join('') : '<p class="puste">Jeszcze nie ma paragonów.</p>'}
+  <p class="drobne">Odczyt działa w przeglądarce (Tesseract.js). Zmniejszony, czarno-biały skan paragonu zapisuje się w Waszej bazie, żebyście mogli go potem obejrzeć. Najlepiej działa e-paragon (PDF) albo równe, ostre zdjęcie.</p>`;
 }
 
 const OPCJE_SKL = () => [['', '— wybierz —'], ...Object.entries(D.skladniki).map(([k, s]) => [k, s.nazwa]).sort((a, b) => a[1].localeCompare(b[1], 'pl')), ['napoje', 'Napoje'], ['zachcianki', 'Zachcianka (słodycze, przekąski)'], ['inne', 'Inne (nie z listy)']];
@@ -411,7 +412,8 @@ function renderWeryfikacja() {
   const suma = Math.round(wer.pozycje.reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
   const zgodna = wer.sumaPln != null && Math.abs(suma - wer.sumaPln) < 0.015;
   const opcje = OPCJE_SKL();
-  return `<header class="gora"><div><h1>Sprawdź paragon</h1><p>Popraw nazwy, kwoty i przypisz pozycje. Nowe skróty apka zapamięta.</p></div></header>
+  return `<header class="gora"><div><h1>${wer.edytuj ? 'Popraw paragon' : 'Sprawdź paragon'}</h1><p>Popraw nazwy, kwoty i przypisz pozycje. Nowe skróty apka zapamięta.</p></div></header>
+  ${podgladSkanu(wer.obrazy, wer.edytuj, wer.strony, true)}
   <div class="kontrola ${zgodna ? 'ok' : 'zle'}">${wer.sumaPln == null ? `Suma pozycji ${zl(suma)}. Nie znalazłem „Suma PLN”, wpisz ją niżej.` :
     zgodna ? `✓ Suma się zgadza: ${zl(suma)}` : `Suma pozycji ${zl(suma)} ≠ Suma PLN ${zl(wer.sumaPln)} (różnica ${zl(Math.abs(suma - wer.sumaPln))})`}</div>
   <label class="pole"><span>Suma PLN z paragonu</span><input type="number" step="0.01" inputmode="decimal" data-wer="sumaPln" value="${wer.sumaPln ?? ''}"></label>
@@ -473,6 +475,40 @@ function arkuszCzyszczenia(co) {
   </div></div>`);
 }
 
+// ---------- podgląd paragonu ----------
+function podgladSkanu(obrazy, id, strony, zwiniety) {
+  const imgs = obrazy?.length ? obrazy.map((u, i) => `<img src="${u}" alt="Strona ${i + 1} paragonu" class="skan" data-powieksz>`)
+    : id && strony ? [...Array(strony).keys()].map(i => `<img data-zplik="par_${esc(id)}_${i}" alt="Strona ${i + 1} paragonu" class="skan" data-powieksz>`) : [];
+  if (!imgs.length) return '';
+  return `<details class="podglad-par"${zwiniety ? '' : ' open'}><summary>🧾 Skan paragonu${imgs.length > 1 ? ` (${imgs.length} str.)` : ''} <span class="drobne">· stuknij, żeby powiększyć</span></summary><div class="skany">${imgs.join('')}</div></details>`;
+}
+function otworzParagon(id) {
+  const p = S.paragony?.[id]; if (!p) return;
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Paragon"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>${esc(p.sklep || 'Paragon')} · ${zl(p.suma || 0)}</h2>
+    <p class="drobne">${esc(p.data || '')} · jedzenie ${zl(p.jedzenie || 0)} · napoje ${zl(p.napoje || 0)}${p.zachcianki ? ` · zachcianki ${zl(p.zachcianki)}` : ''}</p>
+    ${podgladSkanu(null, id, p.strony, false) || '<p class="drobne">Ten paragon zapisano bez skanu (przed tą zmianą w apce).</p>'}
+    <h3>Pozycje (${p.pozycje?.length || 0})</h3>
+    <div class="poz-par">${(p.pozycje || []).map(x => `<div><span>${esc(x.nazwa)}<small>${x.skladnik ? esc(x.skladnik === 'napoje' ? 'napoje' : x.skladnik === 'zachcianki' ? 'zachcianka' : x.skladnik === 'inne' ? 'inne' : D.skladniki[x.skladnik]?.nazwa || x.skladnik) : '—'}</small></span><b>${zl(x.kwota || 0)}</b></div>`).join('')}</div>
+    <div class="przyciski"><button class="btn" data-edytujpar="${esc(id)}">✏️ Popraw pozycje</button><button class="btn uwaga" data-usunparagon="${esc(id)}">🗑️ Usuń</button></div>
+  </div></div>`);
+}
+function arkuszUsunParagon(id) {
+  const p = S.paragony?.[id]; if (!p) return;
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Usuń paragon"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>Usunąć paragon ${zl(p.suma || 0)}?</h2>
+    <p>Usunę go dla was obojga razem ze skanem. Wydatki z niego znikną z budżetu i napojów${p.zachcianki ? `, ${zl(p.zachcianki)} wróci do skarbonki` : ''}${p.odh?.length ? `, a ${p.odh.length} pozycji odhaczonych przez ten paragon wróci na listę zakupów` : ''}.</p>
+    <div class="przyciski"><button class="btn" data-zamknij>Anuluj</button><button class="btn glowny" data-usunparagonok="${esc(id)}">Usuń paragon</button></div>
+  </div></div>`);
+}
+function usunParagon(id) {
+  const p = S.paragony?.[id]; if (!p) return;
+  for (const k of p.odh || []) if (S.tyg?.[p.tydz || D0.start]?.odh?.[k]) store.ustaw(`tyg/${p.tydz || D0.start}/odh/${k}`, null);
+  for (let i = 0; i < (p.strony || 0); i++) store.usunPlik(`par_${id}_${i}`);
+  store.ustaw(`skarbonka/wpisy/p_${id}`, null);
+  store.ustaw(`paragony/${id}`, null);
+}
+
 function otworzPrzepis(id) {
   const r = D.dania[id], u = ust(), k = kosztDaniaOsobno(D, id, u.osoby, u.porcje);
   const pole = r.typ === 'zupa' ? 'z' : 'o', wd = zaplanowany() ? wybor()[dzien] : null;
@@ -508,7 +544,7 @@ function arkuszWybierzNa(pole) {
   </div></div>`);
 }
 
-function pokazArkusz(html) { const a = $('#arkusz'); a.innerHTML = html; a.hidden = false; a.querySelector('.zamknij')?.focus({ preventScroll: true }); }
+function pokazArkusz(html) { const a = $('#arkusz'); a.innerHTML = html; a.hidden = false; a.querySelector('.zamknij')?.focus({ preventScroll: true }); zaladujPliki(a); }
 function zamknijArkusz() { const a = $('#arkusz'); a.hidden = true; a.innerHTML = ''; }
 const odswiezArkusz = () => { const p = $('#arkusz .panel'); if (p && p.getAttribute('aria-label') === 'Ustawienia') { const y = $('#arkusz .panel').scrollTop; pokazArkusz(renderUstawienia()); $('#arkusz .panel').scrollTop = y; } };
 
@@ -518,6 +554,14 @@ function render() {
   $('#ekran').innerHTML = { jadlospis: renderJadlospis, zakupy: renderZakupy, napoje: renderNapoje, skarbonka: renderSkarbonka, przepisy: renderPrzepisy, paragony: renderParagony }[tab]();
   document.querySelectorAll('.dol button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   scrollTo(0, y);
+  zaladujPliki();
+}
+// obrazy z bazy (skany paragonów, nasze zdjęcia) dociągamy dopiero, gdy są na ekranie
+function zaladujPliki(root = document) {
+  root.querySelectorAll('img[data-zplik]:not([src])').forEach(im => {
+    store.pobierzPlik(im.dataset.zplik).then(u => { if (u) im.src = u; else im.replaceWith(Object.assign(document.createElement('p'), { className: 'drobne', textContent: 'Brak obrazu (zapisany na innym urządzeniu bez internetu?).' })); })
+      .catch(() => {});
+  });
 }
 
 // ---------- akcje ----------
@@ -565,17 +609,19 @@ async function wczytajParagon(plik) {
   const postep = p => { el.innerHTML = `<p class="drobne">Odczytuję paragon… ${Math.round(p * 100)}%</p><div class="postepOcr"><i style="width:${p * 100}%"></i></div>`; };
   postep(0.02);
   try {
-    let tekst = '';
+    let tekst = '', zrodla = [plik];
     if (plik.type === 'application/pdf') {
       const r = await tekstZPdf(plik, postep);
-      tekst = r.tekst;
+      tekst = r.tekst; zrodla = r.strony;
       if (!parsuj(tekst).pozycje.length && r.obrazy.length) tekst = await ocr(r.obrazy, postep);
     } else tekst = await ocr([plik], postep);
     const p = parsuj(tekst, S.slownik || {});
     if (!p.pozycje.length) { el.innerHTML = `<p class="puste">Nie znalazłem pozycji na paragonie. Spróbuj ostrzejszego zdjęcia (paragon na ciemnym tle, cały w kadrze) albo e-paragonu PDF.</p>`; return; }
     const data = (tekst.match(/(\d{4})-(\d{2})-(\d{2})/) || tekst.match(/(\d{2})[.-](\d{2})[.-](\d{4})/));
+    const obrazy = [];
+    for (const z of zrodla.slice(0, 6)) { try { obrazy.push(await zmniejsz(z, { maxW: 900, maxH: 2400, szarosc: true, celKB: 160 })); } catch (e) { console.warn('podgląd', e); } }
     wer = {
-      pozycje: p.pozycje.map(x => ({ ...x, znany: !!x.skladnik })), sumaPln: p.sumaPln,
+      obrazy, pozycje: p.pozycje.map(x => ({ ...x, znany: !!x.skladnik })), sumaPln: p.sumaPln,
       sklep: /biedronk|jeronimo/i.test(tekst) ? 'Biedronka' : /netto/i.test(tekst) ? 'Netto' : /lidl/i.test(tekst) ? 'Lidl' : 'Inny',
       data: data ? (data[1].length === 4 ? `${data[1]}-${data[2]}-${data[3]}` : `${data[3]}-${data[2]}-${data[1]}`) : new Date().toISOString().slice(0, 10),
     };
@@ -592,13 +638,20 @@ function zapiszParagon() {
   const napoje = Math.round(poz.filter(p => p.skladnik === 'napoje').reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
   const zachP = poz.filter(p => p.skladnik === 'zachcianki' || p.skladnik === 'slodycze');
   const zach = Math.round(zachP.reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
-  const id = `${wer.data}_${Date.now().toString(36)}`;
-  const salPrzed = saldo(SK().wpisy);
-  if (zach > 0) store.ustaw(`skarbonka/wpisy/p_${id}`, { typ: 'wyplata', kwota: zach, data: wer.data,
-    opis: `Zachcianki z paragonu: ${zachP.map(p => p.nazwa).join(', ').slice(0, 80)}` });
+  const id = wer.edytuj || `${wer.data}_${Date.now().toString(36)}`, stary = wer.edytuj ? S.paragony?.[id] || {} : {};
+  const salPrzed = saldo(SK().wpisy) + (wer.edytuj ? (+stary.zachcianki || 0) : 0);
+  store.ustaw(`skarbonka/wpisy/p_${id}`, zach > 0 ? { typ: 'wyplata', kwota: zach, data: wer.data,
+    opis: `Zachcianki z paragonu: ${zachP.map(p => p.nazwa).join(', ').slice(0, 80)}` } : null);
+  let strony = stary.strony || 0;
+  if (!wer.edytuj && wer.obrazy?.length) {
+    strony = wer.obrazy.length;
+    wer.obrazy.forEach((u, i) => store.zapiszPlik(`par_${id}_${i}`, u).catch(e => toast('Nie zapisałem skanu paragonu: ' + (e.message || e))));
+  }
+  const odhP = new Set(stary.odh || []);
   store.ustaw(`paragony/${id}`, {
     data: wer.data, sklep: wer.sklep, suma, sumaPln: wer.sumaPln ?? null, napoje, zachcianki: zach, jedzenie: Math.round((suma - napoje - zach) * 100) / 100,
     pozycje: poz.map(p => ({ nazwa: p.nazwa, ilosc: +p.ilosc || 1, kwota: +p.doZaplaty || 0, skladnik: p.skladnik || null })),
+    strony, tydz: stary.tydz || D0.start, zapisano: stary.zapisano || Date.now(),
   });
   const naLiscie = new Set(zakupy().map(p => p.k));
   let odh = 0;
@@ -606,9 +659,10 @@ function zapiszParagon() {
     if (p.skladnik && !p.znany) store.ustaw(`slownik/${bezpiecznyKlucz(normalizuj(p.nazwa))}`, p.skladnik);
     if (p.skladnik && D.skladniki[p.skladnik]) {
       store.ustaw(`ceny/${p.skladnik}`, { cena: +p.doZaplaty || 0, ilosc: +p.ilosc || 1, nazwa: p.nazwa, data: wer.data, sklep: wer.sklep });
-      if (naLiscie.has(p.skladnik) && !tyg().odh?.[p.skladnik]) { store.ustaw(P(`odh/${p.skladnik}`), true); if (tyg().mam?.[p.skladnik]) store.ustaw(P(`mam/${p.skladnik}`), null); odh++; }
+      if (naLiscie.has(p.skladnik) && !tyg().odh?.[p.skladnik]) { store.ustaw(P(`odh/${p.skladnik}`), true); if (tyg().mam?.[p.skladnik]) store.ustaw(P(`mam/${p.skladnik}`), null); odh++; odhP.add(p.skladnik); }
     }
   }
+  if (odhP.size) store.ustaw(`paragony/${id}/odh`, [...odhP]);
   wer = null; render();
   toast(`Zapisano paragon ${zl(suma)}${odh ? `, odhaczono ${odh} pozycji` : ''}${zach ? `. Zachcianki ${zl(zach)} ze skarbonki${zach > salPrzed ? ` (brakuje ${zl(zach - Math.max(0, salPrzed))})` : ''}` : ''}`);
 }
@@ -628,7 +682,7 @@ function zmienNapoj(id, zm) {
 
 // ---------- zdarzenia ----------
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button, [data-przepis]');
+  const t = e.target.closest('button, [data-przepis], [data-paragon], [data-powieksz]');
   if (!t) { if (e.target.id === 'arkusz') zamknijArkusz(); return; }
   const d = t.dataset;
   if (d.tab) { tab = d.tab; if (tab !== 'jadlospis') wybieranie = false; render(); scrollTo(0, 0); return; }
@@ -723,7 +777,14 @@ document.addEventListener('click', async e => {
     try { await store.dolacz(kod); zamknijArkusz(); toast('Dołączono do gospodarstwa'); } catch (er) { toast(er.message); }
     return;
   }
-  if (d.usunparagon) { if (confirm('Usunąć ten paragon?')) { store.ustaw(`paragony/${d.usunparagon}`, null); store.ustaw(`skarbonka/wpisy/p_${d.usunparagon}`, null); } return; }
+  if (d.usunparagon) { arkuszUsunParagon(d.usunparagon); return; }
+  if (d.usunparagonok) { usunParagon(d.usunparagonok); zamknijArkusz(); toast('Usunięto paragon'); return; }
+  if (d.edytujpar) { const p = S.paragony?.[d.edytujpar]; if (!p) return; zamknijArkusz();
+    wer = { edytuj: d.edytujpar, strony: p.strony || 0, sklep: p.sklep, data: p.data, sumaPln: p.sumaPln ?? null,
+      pozycje: (p.pozycje || []).map(x => ({ nazwa: x.nazwa, ilosc: x.ilosc, doZaplaty: x.kwota, skladnik: x.skladnik || '', znany: true })) };
+    tab = 'paragony'; render(); scrollTo(0, 0); return; }
+  if (d.paragon) { otworzParagon(d.paragon); return; }
+  if ('powieksz' in d) { t.classList.toggle('duzy'); return; }
   if ('anuluj' in d) { wer = null; render(); return; }
   if ('dodajpoz' in d) { wer.pozycje.push({ nazwa: '', doZaplaty: 0, ilosc: 1, skladnik: '', znany: false }); render(); return; }
   if (d.usunpoz) { wer.pozycje.splice(+d.usunpoz, 1); render(); return; }
