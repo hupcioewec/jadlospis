@@ -60,6 +60,13 @@ function podpowiedzMam() {
 const sumaJedzenia = l => l.reduce((a, p) => a + p.koszt, 0);
 const dataPl = iso => new Date(iso + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
 const dataKr = iso => new Date(iso + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' });
+// nasze zdjęcia dań: zdj/{fid} = {danie, autor, data}; obraz w pliki/zd_{fid}; ust/zdjAi/{danie} = pokazuj AI
+const naszeZdjecia = id => Object.entries(S.zdj || {}).filter(([, z]) => z.danie === id).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+const pokazNasze = id => naszeZdjecia(id).length && !ust().zdjAi?.[id];
+const imgDania = (id, cls = '') => {
+  const r = D.dania[id], n = pokazNasze(id) ? naszeZdjecia(id)[0][0] : null;
+  return n ? `<img data-zplik="zd_${esc(n)}" alt="${esc(r.nazwa)} – nasze zdjęcie" class="${cls} nasze">` : img(r.img, r.nazwa, cls);
+};
 const img = (src, alt, cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'zast ${cls}',textContent:'🍲'}))">`;
 const serce = id => `<button class="serce${ulub(id) ? ' on' : ''}" data-ulub="${esc(id)}" aria-pressed="${ulub(id)}" aria-label="${ulub(id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${ulub(id) ? '♥' : '♡'}</button>`;
 const ocena = r => r.ocena.toFixed(1).replace('.', ',');
@@ -121,7 +128,7 @@ function renderJadlospis() {
   const karta = (id, rodzaj, i) => {
     const r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), maly = rodzaj !== 'obiad';
     return `<article class="danie${maly ? ' maly' : ''}">
-      <div class="foto" data-przepis="${esc(id)}">${img(r.img, r.nazwa)}<span class="plakietka">ok. ${zl(k.suma)}</span></div>
+      <div class="foto" data-przepis="${esc(id)}">${imgDania(id)}<span class="plakietka">ok. ${zl(k.suma)}</span></div>
       <div class="akcje">
         ${rodzaj !== 'extra' ? `<button data-zamien="${rodzaj}" aria-label="Inna propozycja z puli tygodnia">🔄</button><button data-przenies="${rodzaj}" aria-label="Zamień z innym dniem">⇄</button>` : ''}
         ${rodzaj !== 'obiad' ? `<button data-usun="${rodzaj}" data-i="${i ?? ''}" aria-label="Usuń">✕</button>` : ''}
@@ -173,7 +180,7 @@ function renderWybor() {
     const r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), on = zbior.has(id), promo = maPromo(id);
     return `<div class="kafel wyb${on ? ' on' : ''}">
       <button class="kafel-klik" data-zaznacz="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Odznacz' : 'Wybierz'} ${esc(r.nazwa)}">
-        ${img(r.img, r.nazwa)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
+        ${imgDania(id)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
         <div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)} · ok. ${zl(k.suma)}</small></div></button>
       ${serce(id)}<button class="info" data-przepis="${esc(id)}" aria-label="Przepis">ⓘ</button></div>`;
   };
@@ -385,9 +392,10 @@ function renderPrzepisy() {
     .sort((a, b) => (ulub(b[0]) - ulub(a[0])) || b[1].ocena - a[1].ocena);
   const nUl = Object.keys(D.dania).filter(ulub).length;
   return `<header class="gora"><div><h1>Przepisy</h1><p>${Object.keys(D.dania).length} dań bez mięsa i ryb</p></div></header>
+  ${galeriaNaszych()}
   <div class="chipsy">${[['wszystkie', 'Wszystkie'], ['ulubione', `♥ Ulubione${nUl ? ` (${nUl})` : ''}`], ['obiad', 'Drugie dania'], ['zupa', 'Zupy']].map(([k, t]) =>
     `<button class="chip${filtr === k ? ' on' : ''}" data-filtr="${k}">${t}</button>`).join('')}</div>
-  ${lista.length ? `<div class="siatka">${lista.map(([id, r]) => `<div class="kafel"><button class="kafel-klik" data-przepis="${esc(id)}">${img(r.img, r.nazwa)}
+  ${lista.length ? `<div class="siatka">${lista.map(([id, r]) => `<div class="kafel"><button class="kafel-klik" data-przepis="${esc(id)}">${imgDania(id)}
     <div><b>${esc(r.nazwa)}</b><small>${r.typ === 'zupa' ? '🥣' : '🍽️'} ${r.czas} min · ★ ${ocena(r)}</small></div></button>${serce(id)}</div>`).join('')}</div>`
     : '<p class="puste">Nie masz jeszcze ulubionych. Kliknij ♡ przy przepisie.</p>'}
   <p class="ai">Zdjęcia dań i ikony produktów wygenerowane przez AI.</p>`;
@@ -475,6 +483,32 @@ function arkuszCzyszczenia(co) {
   </div></div>`);
 }
 
+// ---------- nasze zdjęcia dań ----------
+function sekcjaZdjec(id) {
+  const z = naszeZdjecia(id), ai = !!ust().zdjAi?.[id];
+  return `<h3>Nasze zdjęcia</h3>
+    ${z.length ? `<div class="przelacznik-zdj" role="group" aria-label="Które zdjęcie pokazywać"><button class="chip${ai ? '' : ' on'}" data-zdjpokaz="${esc(id)}" data-co="nasze">Nasze</button><button class="chip${ai ? ' on' : ''}" data-zdjpokaz="${esc(id)}" data-co="ai">AI</button></div>
+      <div class="nasze-zdj">${z.map(([fid, x]) => `<figure><img data-zplik="zd_${esc(fid)}" alt="Nasze zdjęcie" data-powieksz class="skan"><figcaption>${esc(x.data || '')}<button class="ikbtn maly" data-usunzdj="${esc(fid)}" aria-label="Usuń zdjęcie">🗑️</button></figcaption></figure>`).join('')}</div>`
+      : '<p class="drobne">Zrobiliście to danie? Dodajcie swoje zdjęcie: pokaże się zamiast zdjęcia AI.</p>'}
+    <label class="btn glowny" style="display:block;text-align:center;margin-top:10px">📷 Dodaj nasze zdjęcie<input type="file" accept="image/*" data-zdjdania="${esc(id)}" hidden></label>`;
+}
+function galeriaNaszych() {
+  const z = Object.entries(S.zdj || {}).filter(([, x]) => D.dania[x.danie]).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+  if (!z.length) return '';
+  return `<h2 class="sekcja">Nasze zdjęcia</h2><div class="galeria">${z.map(([fid, x]) => `<button class="gal" data-przepis="${esc(x.danie)}"><img data-zplik="zd_${esc(fid)}" alt="${esc(D.dania[x.danie].nazwa)}"><span>${esc(D.dania[x.danie].nazwa)}</span></button>`).join('')}</div>`;
+}
+async function dodajZdjecie(id, plik) {
+  toast('Zapisuję zdjęcie…');
+  try {
+    const url = await zmniejsz(plik, { maxW: 1000, maxH: 1000, celKB: 140 });
+    const fid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    await store.zapiszPlik(`zd_${fid}`, url);
+    store.ustaw(`zdj/${fid}`, { danie: id, autor: store.uid || 'lokalnie', data: new Date().toISOString().slice(0, 10), ts: Date.now() });
+    if (ust().zdjAi?.[id]) store.ustaw(`ust/zdjAi/${id}`, null);
+    toast('Dodano zdjęcie'); if (!$('#arkusz').hidden) otworzPrzepis(id);
+  } catch (e) { console.error(e); toast('Nie udało się zapisać zdjęcia: ' + (e.message || e)); }
+}
+
 // ---------- podgląd paragonu ----------
 function podgladSkanu(obrazy, id, strony, zwiniety) {
   const imgs = obrazy?.length ? obrazy.map((u, i) => `<img src="${u}" alt="Strona ${i + 1} paragonu" class="skan" data-powieksz>`)
@@ -513,7 +547,7 @@ function otworzPrzepis(id) {
   const r = D.dania[id], u = ust(), k = kosztDaniaOsobno(D, id, u.osoby, u.porcje);
   const pole = r.typ === 'zupa' ? 'z' : 'o', wd = zaplanowany() ? wybor()[dzien] : null;
   pokazArkusz(`<div class="panel" role="dialog" aria-label="${esc(r.nazwa)}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button>
-    ${img(r.img, r.nazwa, 'zdj')}<div class="wn">
+    ${imgDania(id, 'zdj')}<div class="wn">
     <div class="typ" style="color:var(--zielony2);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase">${r.typ === 'zupa' ? 'Zupa' : 'Drugie danie'}</div>
     <h2>${esc(r.nazwa)} ${serce(id)}</h2>
     <div class="drobne">${r.czas} min · ${porcjeTxt(u)} · ★ ${ocena(r)} · ok. ${zl(k.suma)} (zużyjesz ok. ${zl(k.zuzyte)})</div>
@@ -522,6 +556,7 @@ function otworzPrzepis(id) {
       return `<li>${esc(sk?.nazwa || s)}: ${fmtIlosc(q, sk?.j || 'g')}${nat}</li>`;
     }).join('')}</ul>
     <h3>Przygotowanie</h3><ol>${r.kroki.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    ${sekcjaZdjec(id)}
     ${wd && wd[pole] !== id ? `<div class="przyciski"><button class="btn glowny" data-nadzien="${esc(id)}">Ustaw na ${esc(D.dni[dzien].dzien.toLowerCase())}</button></div>` : ''}
   </div></div>`);
 }
@@ -540,7 +575,7 @@ function arkuszWybierzNa(pole) {
   const lista = (pole === 'z' ? p.zupy : p.obiady).filter(id => !uzyte.has(id));
   pokazArkusz(`<div class="panel" role="dialog" aria-label="Wybierz danie"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
     <h2>${pole === 'z' ? 'Zupa' : 'Drugie danie'} na ${esc(D.dni[dzien].dzien.toLowerCase())}</h2>
-    <div class="siatka">${lista.map(id => { const r = D.dania[id]; return `<div class="kafel"><button class="kafel-klik" data-nadzien="${esc(id)}">${img(r.img, r.nazwa)}<div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)}</small></div></button>${serce(id)}</div>`; }).join('') || '<p class="puste">Wszystkie propozycje są już w tygodniu.</p>'}</div>
+    <div class="siatka">${lista.map(id => { const r = D.dania[id]; return `<div class="kafel"><button class="kafel-klik" data-nadzien="${esc(id)}">${imgDania(id)}<div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)}</small></div></button>${serce(id)}</div>`; }).join('') || '<p class="puste">Wszystkie propozycje są już w tygodniu.</p>'}</div>
   </div></div>`);
 }
 
@@ -785,6 +820,8 @@ document.addEventListener('click', async e => {
     tab = 'paragony'; render(); scrollTo(0, 0); return; }
   if (d.paragon) { otworzParagon(d.paragon); return; }
   if ('powieksz' in d) { t.classList.toggle('duzy'); return; }
+  if (d.zdjpokaz) { store.ustaw(`ust/zdjAi/${d.zdjpokaz}`, d.co === 'ai' || null); otworzPrzepis(d.zdjpokaz); return; }
+  if (d.usunzdj) { const z = S.zdj?.[d.usunzdj]; if (z && confirm('Usunąć to zdjęcie dla was obojga?')) { store.ustaw(`zdj/${d.usunzdj}`, null); store.usunPlik(`zd_${d.usunzdj}`); otworzPrzepis(z.danie); } return; }
   if ('anuluj' in d) { wer = null; render(); return; }
   if ('dodajpoz' in d) { wer.pozycje.push({ nazwa: '', doZaplaty: 0, ilosc: 1, skladnik: '', znany: false }); render(); return; }
   if (d.usunpoz) { wer.pozycje.splice(+d.usunpoz, 1); render(); return; }
@@ -794,6 +831,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if ('plik' in d && t.files[0]) { wczytajParagon(t.files[0]); t.value = ''; return; }
+  if (d.zdjdania && t.files[0]) { dodajZdjecie(d.zdjdania, t.files[0]); t.value = ''; return; }
   if (d.ust) { const v = +t.value; if (v >= 0) store.ustaw(`ust/${d.ust}`, v); return; }
   if (d.sklep) { store.ustaw(`ust/sklepy/${d.sklep}`, t.checked); return; }
   if (d.ustbool) { store.ustaw(`ust/${d.ustbool}`, t.checked); return; }

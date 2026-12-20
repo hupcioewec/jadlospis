@@ -252,3 +252,15 @@ b.plus{color:var(--ok)}b.minus{color:var(--zielony2)}
 .skan.duzy{width:220%;max-width:none;cursor:zoom-out}
 .poz-par div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--linia)}
 .poz-par small{display:block;color:var(--szary);font-size:12px}
+/* nasze zdjęcia dań */
+img.nasze{object-fit:cover;background:var(--jasny)}
+.przelacznik-zdj{display:flex;gap:8px;margin:6px 0 10px}
+.nasze-zdj{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nasze-zdj figure{margin:0}
+.nasze-zdj img{border-radius:12px;aspect-ratio:1;object-fit:cover;width:100%}
+.nasze-zdj img.duzy{width:100%;aspect-ratio:auto;object-fit:contain}
+.nasze-zdj figcaption{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--szary)}
+.galeria{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+.gal{flex:none;width:118px;border:0;background:var(--karta);border-radius:14px;padding:0;overflow:hidden;text-align:left;font:inherit}
+.gal img{width:118px;height:118px;object-fit:cover;display:block;background:var(--jasny)}
+.gal span{display:block;padding:6px 8px;font-size:12px;font-weight:600;line-height:1.25}

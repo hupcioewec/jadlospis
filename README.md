@@ -98,3 +98,15 @@ Instalacja na telefonie:
 Pliki: `firebase-config.json` (publiczny config web, nie sekret; dostęp chronią reguły `database.rules.json`),
 `narzedzia/obrazki.py` (zdjęcia dań i ikony lokalnie przez SDXL-Turbo na CPU, `requirements-obrazki.txt`),
 `web/tests/index.html` (testy JS parsera i kosztów: otwórz w przeglądarce przez lokalny serwer).
+
+### Zdjęcia dań i skany paragonów (darmowy plan Firebase Spark)
+
+Firebase Storage wymaga płatnego planu, więc obrazy trzymamy w Realtime Database, w osobnej gałęzi
+`households/{hid}/pliki/{id}` (base64). Apka subskrybuje tylko gałęzie z danymi (`tyg`, `paragony`, `ust`…),
+a obrazy pobiera dopiero, gdy są na ekranie.
+
+- zdjęcie dania: zmniejszone w przeglądarce do maks. 1000 px, JPEG ok. 100–140 KB (bez EXIF/GPS);
+- skan paragonu: szarość, szerokość maks. 900 px, ok. 80–160 KB na stronę.
+
+Szacunek: 3 paragony i 2 zdjęcia tygodniowo to ok. 0,7 MB/tydz., ok. 35 MB rocznie: daleko od limitu
+1 GB miejsca. Pobrania (limit 10 GB/mies.) rosną tylko przy oglądaniu obrazów: każde otwarcie to ok. 0,1–0,2 MB.
