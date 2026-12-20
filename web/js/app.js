@@ -103,7 +103,7 @@ function oszczednosci(l, suma) {
 function renderJadlospis() {
   if (wybieranie) return renderWybor();
   const u = ust(), w = wybor(), l = zakupy(w);
-  const naglowek = `<header class="gora"><div><h1>Twój tydzień</h1><p>${dataPl(D.dni[0].data)} – ${dataPl(D.dni.at(-1).data)} · ${syncTxt()}</p></div>
+  const naglowek = `<header class="gora"><div><div class="marka"><img src="img/logo.svg" alt="" width="30" height="30"><span><b>Food</b>Balance</span></div><h1>Twój tydzień</h1><p>${dataPl(D.dni[0].data)} – ${dataPl(D.dni.at(-1).data)} · ${syncTxt()}</p></div>
     <button class="ikbtn" data-ustawienia aria-label="Ustawienia">⚙️</button></header>`;
 
   if (!zaplanowany()) {
@@ -683,8 +683,8 @@ document.addEventListener('click', async e => {
     try {
       const kod = await store.kodZaproszenia(), link = `${location.origin}${location.pathname}?dolacz=${kod}`;
       el.innerHTML = `<div class="kontrola ok">Kod: <b style="font-size:20px;letter-spacing:.1em">${kod}</b><br><span class="drobne">Druga osoba otwiera link albo wpisuje kod w Ustawieniach.</span></div>`;
-      const tekst = `Dołącz do naszego jadłospisu „Tydzień za 150”: ${link} (kod ${kod})`;
-      if (navigator.share) navigator.share({ title: 'Tydzień za 150', text: tekst }).catch(() => {});
+      const tekst = `Dołącz do naszego jadłospisu w FoodBalance: ${link} (kod ${kod})`;
+      if (navigator.share) navigator.share({ title: 'FoodBalance', text: tekst }).catch(() => {});
       else { navigator.clipboard?.writeText(tekst); toast('Skopiowano link zaproszenia'); }
     } catch (er) { el.innerHTML = `<p class="puste">${esc(er.message)}</p>`; }
     return;

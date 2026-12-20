@@ -1,4 +1,4 @@
-# Jadłospis z promocji (prototyp)
+# FoodBalance — tygodniowy jadłospis bez mięsa z promocji
 
 Aplikacja pobiera aktualne promocje z **Netto i Biedronki**, a potem układa
 **jadłospis na cały tydzień** (śniadanie, obiad, kolacja) dla wybranej liczby osób tak,
@@ -73,7 +73,7 @@ wymaga konta w Claude Console: `ant auth login` albo `ANTHROPIC_API_KEY`).
 - Limity promocji (np. „max 3 opak. na kupon”, „przy zakupie 3 szt.”) są pokazywane, ale nie liczone.
 - Starsze gazetki Biedronki w formacie flexpaper są pomijane.
 
-## Apka na telefon: „Tydzień za 150” (PWA)
+## Apka na telefon: FoodBalance (PWA)
 
 Folder `web/` to apka webowa (bez sklepu z aplikacjami), hostowana za darmo na GitHub Pages.
 Dwie osoby w jednym domu widzą te same dania, listę zakupów, budżety i paragony (Firebase Realtime Database,

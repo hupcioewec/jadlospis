@@ -228,3 +228,7 @@ b.plus{color:var(--ok)}b.minus{color:var(--zielony2)}
 .poz .ikp{width:38px;height:38px}
 .poz .il{white-space:normal;max-width:84px;font-size:13px;line-height:1.25}
 .poz .dom{width:40px;height:40px}
+/* marka FoodBalance */
+.marka{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:800;font-size:17px;letter-spacing:-.2px;color:var(--zielony)}
+.marka img{width:30px;height:30px;display:block}
+.marka b{color:var(--tekst);font-weight:800}

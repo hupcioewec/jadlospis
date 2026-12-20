@@ -1,6 +1,6 @@
 {
-  "name": "Tydzień za 150",
-  "short_name": "Tydzień 150",
+  "name": "FoodBalance",
+  "short_name": "FoodBalance",
   "description": "Obiady bez mięsa na tydzień z promocji, wspólna lista zakupów i paragony.",
   "lang": "pl",
   "start_url": "./",
