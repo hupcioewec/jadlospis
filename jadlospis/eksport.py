@@ -47,8 +47,11 @@ _RODZAJ_NAPOJU = [
 
 # Zachcianki: słodycze i przekąski z gazetek (do skarbonki)
 _ZACHCIANKA = re.compile(r"czekolad|cukierk|krówk|baton|chips|chrup|ciastk|ciasto|wafl|wafel|lody|żelk|praliny|pierni|"
-                         r"sernik|makowiec|tort|drażet|delicje|michałk|raffaello|merci|milka|wedel|kinder|"
+                         r"sernik|makowiec|tort\b|drażet|delicje|michałk|raffaello|merci|milka|wedel|kinder|"
                          r"paluszk|precl|orzeszk|popcorn|deser|pianki|lizak|bombonier|słodycz", re.I)
+
+
+_NIE_ZACHCIANKA = re.compile(r"francusk|drożdż|surimi|krab|rybn|tortellini|pierog", re.I)
 
 
 def _czysc_nazwe(n: str) -> str:
@@ -165,7 +168,7 @@ def zbuduj(oferty: list[Oferta], budzet: float = 150, osoby: int = 2, data_start
 
     zachcianki = []
     for o in oferty:
-        if o.sklep in sklepy and _ZACHCIANKA.search(o.nazwa) and not o.na_wage:
+        if o.sklep in sklepy and _ZACHCIANKA.search(o.nazwa) and not _NIE_ZACHCIANKA.search(o.nazwa) and not o.na_wage:
             zachcianki.append({"id": re.sub(r"\W+", "_", f"{o.sklep}_{o.nazwa}_{o.ilosc:g}".lower()).strip("_"),
                                "sklep": o.sklep, "nazwa": _czysc_nazwe(o.nazwa), "cena": o.cena, "cena_reg": o.cena_regularna,
                                "ilosc": o.ilosc, "j": o.jednostka, "war": o.warunek,
