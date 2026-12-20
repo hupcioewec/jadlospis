@@ -12,3 +12,6 @@ paragony/
 jadlospis/dane/zdjecia/
 # zrzuty ekranu z testów (lokalnie)
 zrzuty/
+
+# logi automatycznej aktualizacji
+logi/
