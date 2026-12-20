@@ -1,0 +1,25 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "households": {
+      "$hid": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && (data.child('members').child(auth.uid).exists() || (!data.exists() && newData.child('members').child(auth.uid).val() === true))",
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.isString() && root.child('invites').child(newData.val()).val() === $hid",
+            ".validate": "newData.isBoolean() || newData.isString()"
+          }
+        }
+      }
+    },
+    "invites": {
+      "$kod": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.isString() && root.child('households').child(newData.val()).child('members').child(auth.uid).exists()) || (data.exists() && !newData.exists() && root.child('households').child(data.val()).child('members').child(auth.uid).exists()))",
+        ".validate": "$kod.length >= 8"
+      }
+    }
+  }
+}

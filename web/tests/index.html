@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><title>Testy parsera paragonu</title>
+<body style="font:16px system-ui;padding:20px"><h1>Testy JS</h1><pre id="out">…</pre>
+<script type="module">
+import { parsuj } from '../js/paragon.js';
+import { naturalna, zrKoszt } from '../js/koszty.js';
+import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
+import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
+const out = []; let ok = 0, bad = 0;
+const eq = (nazwa, a, b) => { const p = JSON.stringify(a) === JSON.stringify(b); p ? ok++ : bad++; out.push(`${p ? '✓' : '✗'} ${nazwa}${p ? '' : `: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`}`); };
+const t = await (await fetch('paragon_przyklad.txt')).text();
+const p = parsuj(t, { czekolada: 'slodycze' });
+eq('9 pozycji (bez kaucji i zwrotu)', p.pozycje.length, 9);
+eq('rabat odjęty', p.pozycje[1].doZaplaty, 5.98);
+eq('suma = Suma PLN', [p.suma, p.sumaPln, p.zgodna], [54.49, 54.49, true]);
+eq('skróty', p.pozycje.map(x => x.skladnik), ['soczewica','fasola','pomidory_puszka','smietana','mleko_kokosowe','ziemniaki','mleko','napoje','slodycze']);
+eq('waga 2,345', p.pozycje[5].ilosc, 2.345);
+eq('naturalne: cebula', naturalna(['110','szt.'].map((x,i)=>i?x:+x), 560), '5 szt.');
+eq('promocja przy zakupie 3', zrKoszt({opak:200,cena:4,waga:false,min:3}, 50)[0], 12);
+eq('na wagę min 150 g', zrKoszt({opak:1000,cena:5,waga:true,min:1}, 100)[0], 0.75);
+// pula i rozkład tygodnia (na prawdziwych danych tygodnia)
+const D = await (await fetch('../dane/tydzien.json')).json();
+const pula = ulozPule(D, 2, 1, {});
+const nZup = Object.values(D.dania).filter(r => r.typ === 'zupa').length;
+eq('pula: 20 drugich dań, do 10 zup, bez powtórek', [pula.obiady.length, pula.zupy.length, new Set(pula.obiady).size], [20, Math.min(10, nZup), 20]);
+const ul = Object.keys(D.dania).filter(id => D.dania[id].typ === 'obiad' && !pula.obiady.includes(id))[0];
+eq('ulubione trafia do puli', ul ? ulozPule(D, 2, 1, { [ul]: true }).obiady.includes(ul) : true, true);
+const siedem = pula.obiady.slice(0, 7), plan = rozloz(D, siedem, pula.zupy.slice(0, 2));
+eq('rozkład: każde danie dokładnie raz', plan.map(x => x.o).sort(), siedem.slice().sort());
+eq('rozkład: 2 zupy na pierwszych dniach', plan.map(x => !!x.z), [true, true, false, false, false, false, false]);
+eq('rozkład: dania ≥60 min w weekend, jeśli się mieszczą', plan.every((x, i) => D.dania[x.o].czas < 60 || D.dni[i].weekend) || siedem.filter(id => D.dania[id].czas >= 60).length > D.dni.filter(d => d.weekend).length, true);
+eq('rozkład nie gorszy niż kolejność wyboru', karaUlozenia(D, plan.map(x => x.o)) <= karaUlozenia(D, siedem), true);
+eq('rozkład 3 dań: puste dni na końcu', rozloz(D, siedem.slice(0, 3)).map(x => !!x.o), [true, true, true, false, false, false, false]);
+// skarbonka
+let r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [], planJedzenie: 120.5, planNapoje: 10 });
+eq('skarbonka: bez paragonów z planu, szacunkowo', [r.roznica, r.doWrzucenia, r.szac], [49.5, 49.5, true]);
+r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [{ jedzenie: 100, napoje: 12.3 }, { jedzenie: 40.2, napoje: 0 }], planJedzenie: 999 });
+eq('skarbonka: z paragonów', [r.wydJ, r.wydN, r.doWrzucenia, r.szac], [140.2, 12.3, 27.5, false]);
+r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [{ jedzenie: 170, napoje: 25 }] });
+eq('skarbonka: przekroczenie nic nie dodaje', [r.doWrzucenia, r.przekroczono], [0, 15]);
+eq('skarbonka: napoje nadwyżka kompensuje', resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [{ jedzenie: 155, napoje: 10 }] }).doWrzucenia, 15);
+r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, liczNapoje: false, paragony: [{ jedzenie: 120, napoje: 45 }] });
+eq('skarbonka: bez budżetu na napoje liczy tylko jedzenie', [r.doWrzucenia, r.wydN], [30, 0]);
+const wp = { a: { typ: 'tydzien', kwota: 20, data: '2026-12-06' }, b: { typ: 'wplata', kwota: 30, data: '2026-12-13' }, c: { typ: 'wyplata', kwota: 10, data: '2026-12-15' } };
+eq('skarbonka: saldo', saldo(wp), 40);
+eq('skarbonka: prognoza (40 zł w 2 tyg. → 20/tydz., do 100 zł 3 tyg.)', prognoza(wp, { kwota: 100 }, '2026-12-20'), 3);
+eq('skarbonka: cel osiągnięty', prognoza(wp, { kwota: 40 }, '2026-12-20'), 0);
+eq('skarbonka: tygodnie do rozliczenia', doRozliczenia({ '2026-12-06': { koszt: {} }, '2026-12-13': { koszt: {} }, '2026-12-20': { koszt: {} }, '2026-11-29': {} }, { '2026-12-06': true }, '2026-12-20'), ['2026-12-13']);
+eq('skarbonka: paragony tygodnia', paragonyTygodnia({ x: { data: '2026-12-19' }, y: { data: '2026-12-20' }, z: { data: '2026-12-27' } }, '2026-12-20').length, 1);
+document.getElementById('out').textContent = out.join('\n') + `\n\n${ok} ok, ${bad} błędów`;
+document.title = bad ? 'BŁĄD' : 'OK';
+</script></body></html>

@@ -1,0 +1,735 @@
+import { Store, bezpiecznyKlucz } from './store.js';
+import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej } from './koszty.js';
+import { parsuj, normalizuj } from './paragon.js';
+import { tekstZPdf, ocr } from './ocr.js';
+import { ulozPule, rozloz } from './plan.js';
+import { resztaTygodnia, saldo, doRozliczenia, paragonyTygodnia, plusDni } from './skarbonka.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SKROTY_DNI = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
+const DNI_TYG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+const CEL = 7;
+
+const store = new Store();
+let D0 = null;                    // dane tygodnia (tydzien.json)
+let D = null;                     // dane z filtrem sklepów włączonych w ustawieniach
+let S = {};                       // stan wspólny gospodarstwa
+let tab = 'jadlospis', dzien = 0, filtr = 'wszystkie', wer = null, wybieranie = false;
+
+// ---------- stan pomocniczy ----------
+const ust = () => ({ budzet: D0?.budzet ?? 150, budzetNapoje: 30, napojeBudzetWl: false, osoby: D0?.osoby ?? 2, porcje: 1, dzienWyborow: 6,
+  sklepy: Object.fromEntries((D0?.sklepy || []).map(s => [s, (D0?.sklepy_domyslne || []).includes(s)])), ...(S.ust || {}),
+  ...(S.ust?.sklepy ? {} : {}) });
+const sklepyWl = () => { const u = ust(); return (D0.sklepy || []).filter(s => u.sklepy?.[s] ?? (D0.sklepy_domyslne || []).includes(s)); };
+const tyg = () => S.tyg?.[D0.start] || {};
+const P = sciezka => `tyg/${D0.start}/${sciezka}`;
+const ulub = id => !!S.ulubione?.[id];
+const DOP = { Biedronka: 'Biedronki', Netto: 'Netto' };
+const zSklepow = () => 'z ' + (sklepyWl().map(s => DOP[s] || s).join(' i ') || 'sklepów');
+
+function przeliczDane() {
+  const wl = new Set(sklepyWl());
+  const skl = {};
+  for (const [k, s] of Object.entries(D0.skladniki)) skl[k] = { ...s, zr: s.zr.filter(z => !z.promo || wl.has(z.sklep)) };
+  D = { ...D0, skladniki: skl, napoje: (D0.napoje || []).filter(n => wl.has(n.sklep)) };
+}
+
+function wybor() {
+  const w = tyg().wybor || {};
+  return D.dni.map((_, i) => ({ o: w[i]?.o || null, z: w[i]?.z || null, x: w[i]?.x || [] }));
+}
+const zaplanowany = () => wybor().some(w => w.o);
+const zazn = () => ({ o: Object.keys(tyg().zazn?.o || {}), z: Object.keys(tyg().zazn?.z || {}) });
+function pula() {
+  const p = tyg().pula;
+  if (p?.obiady?.length) return p;
+  const u = ust();
+  return ulozPule(D, u.osoby, u.porcje, S.ulubione || {});
+}
+const ustawWybor = (i, pole, wart) => store.ustaw(P(`wybor/${i}/${pole}`), wart);
+const zakupy = (w = wybor()) => { const u = ust(); return listaZakupow(D, w, u.osoby, u.porcje); };
+const sumaJedzenia = l => l.reduce((a, p) => a + p.koszt, 0);
+const dataPl = iso => new Date(iso + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+const dataKr = iso => new Date(iso + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' });
+const img = (src, alt, cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'zast ${cls}',textContent:'🍲'}))">`;
+const serce = id => `<button class="serce${ulub(id) ? ' on' : ''}" data-ulub="${esc(id)}" aria-pressed="${ulub(id)}" aria-label="${ulub(id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${ulub(id) ? '♥' : '♡'}</button>`;
+const ocena = r => r.ocena.toFixed(1).replace('.', ',');
+const dzisDzienWyborow = () => new Date().getDay() === +ust().dzienWyborow;
+
+function toast(t) {
+  const el = $('#toast'); el.textContent = t; el.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600);
+}
+
+// ---------- Jadłospis ----------
+function kartaBudzetu(l) {
+  const u = ust(), jedz = sumaJedzenia(l), bez = l.reduce((a, p) => a + p.bezPromo, 0), nap = kosztNapojow(tyg().napoje), par = wydaneWTygodniu();
+  // zapamiętaj koszt planu tygodnia: przy rozliczeniu do skarbonki, gdy brak paragonów
+  const k = { j: Math.round(jedz * 100) / 100, n: Math.round(nap * 100) / 100 };
+  if (zaplanowany() && (tyg().koszt?.j !== k.j || tyg().koszt?.n !== k.n)) queueMicrotask(() => store.ustaw(P('koszt'), k));
+  return `<section class="budzet" aria-label="Budżet tygodniowy">
+    <div class="et">Budżet tygodniowy</div>
+    <div class="kw"><b>${zl(jedz)}</b><span>z ${zl(u.budzet)}</span></div>
+    <div class="pasek${jedz > u.budzet ? ' ponad' : ''}" role="progressbar" aria-valuenow="${Math.round(jedz)}" aria-valuemax="${u.budzet}"><i style="width:${Math.min(100, jedz / u.budzet * 100)}%"></i></div>
+    ${oszczednosci(l, bez - jedz)}
+    <div class="drobne">${jedz <= u.budzet ? `Zostaje ${zl(u.budzet - jedz)}.` : `Ponad budżet o ${zl(jedz - u.budzet)}.`}${par.jedzenie || par.napoje ? ` Wg paragonów wydane: jedzenie ${zl(par.jedzenie)}, napoje ${zl(par.napoje)}.` : ''}</div>
+  </section>
+  ${kartaSkarbonki()}
+  <button class="napbud" data-tab="napoje" aria-label="Napoje">
+    ${u.napojeBudzetWl ? `<div class="wiersz"><span>🥤 Napoje</span><span>${zl(wydaneNapoje().razem)} z ${zl(u.budzetNapoje)}</span></div>
+    <div class="pasek cienki${wydaneNapoje().razem > u.budzetNapoje ? ' ponad' : ''}"><i style="width:${Math.min(100, wydaneNapoje().razem / (u.budzetNapoje || 1) * 100)}%"></i></div>`
+    : `<div class="wiersz" style="margin:0"><span>🥤 Wydane na napoje w tym tygodniu</span><span>${zl(wydaneNapoje().razem)}</span></div>`}
+  </button>`;
+}
+
+function oszczednosci(l, suma) {
+  const poz = l.filter(p => !p.dom && p.bezPromo - p.koszt >= 0.005).sort((a, b) => (b.bezPromo - b.koszt) - (a.bezPromo - a.koszt));
+  if (!poz.length) return `<div class="oszcz">Brak promocji na produkty z tego tygodnia</div>`;
+  return `<details class="oszcz"><summary>✓ ${zl(Math.max(0, suma))} zaoszczędzone dzięki promocjom <span class="str">⌄</span></summary>
+    <p class="drobne">Porównanie z ceną bez promocji, za tę samą ilość:</p>
+    ${poz.map(p => `<div class="osz-poz"><span>${esc(p.nazwa)} <small>${esc(p.zrodlo.sklep)}${p.zrodlo.war ? `, ${esc(p.zrodlo.war)}` : ''}</small></span>
+      <span><s>${zl(p.bezPromo)}</s> → ${zl(p.koszt)} <b>−${zl(p.bezPromo - p.koszt)}</b></span></div>`).join('')}
+  </details>`;
+}
+
+function renderJadlospis() {
+  if (wybieranie) return renderWybor();
+  const u = ust(), w = wybor(), l = zakupy(w);
+  const naglowek = `<header class="gora"><div><h1>Twój tydzień</h1><p>${dataPl(D.dni[0].data)} – ${dataPl(D.dni.at(-1).data)} · ${syncTxt()}</p></div>
+    <button class="ikbtn" data-ustawienia aria-label="Ustawienia">⚙️</button></header>`;
+
+  if (!zaplanowany()) {
+    return `${naglowek}
+    <section class="cta">
+      <div class="cta-ik">🗓️</div>
+      <h2>${dzisDzienWyborow() ? 'Dziś dzień wyborów!' : 'Zaplanuj ten tydzień'}</h2>
+      <p>Wybierz 7 obiadów z ok. 20 propozycji (na górze ulubione i dania z promocjami ${esc(zSklepow())}). Apka sama rozłoży je na dni tygodnia.</p>
+      <button class="btn glowny" data-wybieraj>Wybierz 7 obiadów</button>
+      ${zazn().o.length ? `<p class="drobne">Zaczęte: wybrano ${zazn().o.length} z ${CEL}.</p>` : ''}
+    </section>`;
+  }
+  const d = D.dni[dzien], wd = w[dzien];
+  const karta = (id, rodzaj, i) => {
+    const r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), maly = rodzaj !== 'obiad';
+    return `<article class="danie${maly ? ' maly' : ''}">
+      <div class="foto" data-przepis="${esc(id)}">${img(r.img, r.nazwa)}<span class="plakietka">ok. ${zl(k.suma)}</span></div>
+      <div class="akcje">
+        ${rodzaj !== 'extra' ? `<button data-zamien="${rodzaj}" aria-label="Inna propozycja z puli tygodnia">🔄</button><button data-przenies="${rodzaj}" aria-label="Zamień z innym dniem">⇄</button>` : ''}
+        ${rodzaj !== 'obiad' ? `<button data-usun="${rodzaj}" data-i="${i ?? ''}" aria-label="Usuń">✕</button>` : ''}
+      </div>
+      <div class="tresc" data-przepis="${esc(id)}">
+        <div class="typ">${rodzaj === 'zupa' ? 'Zupa' : rodzaj === 'extra' ? 'Dodatkowe danie' : 'Drugie danie'} ${serce(id)}</div>
+        <h3>${esc(r.nazwa)}</h3>
+        <div class="meta">${r.czas} min · ${porcjeTxt(u)} · ★ ${ocena(r)}</div>
+      </div></article>`;
+  };
+  return `${naglowek}
+  ${dzisDzienWyborow() ? `<button class="baner" data-wybieraj>🗓️ Dziś dzień wyborów: zaplanuj nowy tydzień →</button>` : ''}
+  ${kartaBudzetu(l)}
+  <div class="dni" role="tablist">${D.dni.map((x, i) => {
+    const dt = new Date(x.data + 'T12:00');
+    return `<button class="dzien${i === dzien ? ' on' : ''}" data-dzien="${i}" role="tab" aria-selected="${i === dzien}" aria-label="${esc(x.dzien)}">
+      ${SKROTY_DNI[dt.getDay()]}<b>${dt.getDate()}</b>${w[i].o ? '' : '<span class="kropka pusty"></span>'}</button>`;
+  }).join('')}</div>
+  ${wd.o ? karta(wd.o, 'obiad') : `<button class="dodaj duzy" data-wybierzna="o">+ Wybierz drugie danie na ${esc(d.dzien.toLowerCase())}</button>`}
+  ${wd.z ? karta(wd.z, 'zupa') : `<button class="dodaj" data-wybierzna="z">+ Dodaj zupę</button>`}
+  ${wd.x.map((id, i) => karta(id, 'extra', i)).join('')}
+  <div class="przyciski"><button class="btn glowny" data-dopelnij>Dopełnij do ${zl(u.budzet)}</button><button class="btn" data-wybieraj>Zaplanuj nowy tydzień</button></div>
+  <div class="etykieta">Wielkość porcji</div>${segPorcje(u)}
+  <p class="drobne">Cena „ok. X zł” na zdjęciu to zakupy, gdybyś robił tylko to danie (całe opakowania). Budżet na górze liczy cały tydzień: wspólne produkty kupujesz raz. 🔄 podmienia danie na inne z propozycji tego tygodnia, ⇄ zamienia dni. ${gazetkiTxt()}</p>`;
+}
+
+const segPorcje = u => `<div class="seg" role="radiogroup" aria-label="Wielkość porcji">${[[1, 'Zwykłe'], [1.5, 'Większe ×1,5'], [2, 'Podwójne ×2']].map(([v, t]) =>
+  `<button role="radio" aria-checked="${u.porcje === v}" class="${u.porcje === v ? 'on' : ''}" data-porcje="${v}">${t}</button>`).join('')}</div>`;
+const porcjeTxt = u => { const n = u.osoby * u.porcje; return `${String(n).replace('.', ',')} ${n === 1 ? 'porcja' : n < 5 ? 'porcje' : 'porcji'}`; };
+const syncTxt = () => ({ online: 'zsynchronizowane', offline: 'offline, zapiszę później', laczenie: 'łączę…', lokalny: 'tylko na tym urządzeniu' }[store.tryb]);
+function gazetkiTxt() {
+  const g = sklepyWl().map(s => [s, D0.gazetki?.[s]]).filter(([, x]) => x);
+  return g.length ? `Ceny z gazetek: ${g.map(([s, x]) => `${s}${x.do ? ` (do ${dataKr(x.do)})` : ''}`).join(', ')}; produkty bez promocji liczone zwykłą ceną.` : 'Brak gazetek, liczone zwykłe ceny.';
+}
+function wydaneWTygodniu() {
+  const out = { jedzenie: 0, napoje: 0 };
+  for (const p of Object.values(S.paragony || {})) if ((p.data || '') >= D0.start) { out.jedzenie += p.jedzenie || 0; out.napoje += p.napoje || 0; }
+  return out;
+}
+
+// ---------- Wybór 7 obiadów ----------
+function renderWybor() {
+  const u = ust(), p = pula(), z = zazn();
+  const sel = new Set(z.o), selZ = new Set(z.z);
+  // budżet na żywo: wybrane dania rozłożone byle jak (koszt nie zależy od dni)
+  const w = D.dni.map((_, i) => ({ o: z.o[i] || null, z: z.z[i] || null, x: i === 6 ? z.o.slice(7).concat(z.z.slice(7)) : [] }));
+  const l = zakupy(w), jedz = sumaJedzenia(l);
+  const kafel = (id, zbior) => {
+    const r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), on = zbior.has(id), promo = maPromo(id);
+    return `<div class="kafel wyb${on ? ' on' : ''}">
+      <button class="kafel-klik" data-zaznacz="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Odznacz' : 'Wybierz'} ${esc(r.nazwa)}">
+        ${img(r.img, r.nazwa)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
+        <div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)} · ok. ${zl(k.suma)}</small></div></button>
+      ${serce(id)}<button class="info" data-przepis="${esc(id)}" aria-label="Przepis">ⓘ</button></div>`;
+  };
+  return `<header class="gora"><div><h1>Wybierz ${CEL} obiadów</h1><p>Tydzień ${dataPl(D.dni[0].data)} – ${dataPl(D.dni.at(-1).data)}. Zaznaczać możecie oboje.</p></div>
+    <button class="ikbtn" data-zamknijwybor aria-label="Wróć">✕</button></header>
+  <section class="budzet licznikwyb">
+    <div class="kw"><b>${z.o.length} z ${CEL}</b><span>drugich dań${z.z.length ? ` + ${z.z.length} zup` : ''}</span></div>
+    <div class="pasek"><i style="width:${Math.min(100, z.o.length / CEL * 100)}%"></i></div>
+    <div class="drobne">Zakupy na wybrane dania: <b>${zl(jedz)}</b> z ${zl(u.budzet)}${jedz > u.budzet ? ' (ponad budżet)' : ''}</div>
+  </section>
+  <h2 class="sekcja">Drugie dania <small>(${p.obiady.length} propozycji)</small></h2>
+  <div class="siatka">${p.obiady.map(id => kafel(id, sel)).join('')}</div>
+  <h2 class="sekcja">Zupy <small>(opcjonalnie, 0–${CEL})</small></h2>
+  <div class="siatka">${p.zupy.map(id => kafel(id, selZ)).join('')}</div>
+  <div class="dolwyb"><button class="btn glowny" data-rozloz ${z.o.length ? '' : 'disabled'}>Rozłóż na tydzień (${z.o.length}${z.z.length ? ` + ${z.z.length} zup` : ''})</button></div>
+  <p class="drobne">Kolejność propozycji: ulubione ♥, dania z promocjami, ocena i różnorodność. Apka rozłoży dania tak, żeby te ze świeżymi warzywami i nabiałem były na początku tygodnia, a dłuższe (60 min i więcej) w weekend.</p>`;
+}
+function maPromo(id) {
+  const u = ust();
+  return Object.entries(D.dania[id].skl).some(([k, v]) => { const s = D.skladniki[k]; return s && !s.dom && s.zr.length && najtaniej(s, v * u.osoby * u.porcje)?.z.promo; });
+}
+
+function zacznijWybor(bezRozliczenia = false) {
+  if (!bezRozliczenia && zaplanowany() && !SK().rozliczone?.[D0.start] && !wybieranie) { arkuszRozliczenia(D0.start, 'wybor'); return; }
+  const u = ust();
+  if (!tyg().pula?.obiady?.length) store.ustaw(P('pula'), ulozPule(D, u.osoby, u.porcje, S.ulubione || {}));
+  wybieranie = true; tab = 'jadlospis'; render(); scrollTo(0, 0);
+}
+function rozlozTydzien() {
+  const z = zazn(), u = ust();
+  const plan = rozloz(D, z.o, z.z);
+  plan.forEach((x, i) => store.ustaw(P(`wybor/${i}`), { o: x.o || null, z: x.z || null, x: x.x?.length ? x.x : null }));
+  wybieranie = false; dzien = 0; render(); scrollTo(0, 0);
+  toast(`Rozłożono ${z.o.length} obiadów na tydzień`);
+}
+
+// ---------- Zakupy ----------
+function renderZakupy() {
+  const l = zakupy(), odh = tyg().odh || {}, napoje = tyg().napoje || {};
+  const doKupienia = l.filter(p => !p.dom), napL = Object.entries(napoje);
+  const n = doKupienia.length + napL.length;
+  const gotowe = doKupienia.filter(p => odh[p.k]).length + napL.filter(([id]) => odh['n_' + id]).length;
+  const razem = sumaJedzenia(l) + kosztNapojow(napoje);
+  const zachL = Object.entries(tyg().zach || {});
+  const grupy = D.grupy.map(g => {
+    const poz = (g === 'Napoje' || g === 'Napoje zero') ? napL.map(([id, x]) => ({ napoj: true, id, ...x })) : l.filter(p => p.grupa === g);
+    if (!poz.length) return '';
+    return `<details class="grupa" open><summary>${esc(g)} <span class="pig">${poz.length}</span><span class="str">⌄</span></summary>
+      ${poz.map(p => p.napoj ? wierszNapoju(p, odh) : wierszProduktu(p, odh)).join('')}</details>`;
+  }).join('') + (zachL.length ? `<details class="grupa" open><summary>Zachcianki 💰 <span class="pig">${zachL.length}</span><span class="str">⌄</span></summary>
+      <p class="drobne">Płacisz ze skarbonki, nie z budżetu na jedzenie: ${zl(planZach())}.</p>
+      ${zachL.map(([id, x]) => wierszNapoju({ id: 'z_' + id, ...x, img: 'img/brak.webp' }, odh)).join('')}</details>` : '');
+  return `<header class="gora"><div><h1>Zakupy</h1><p>Wszystko, czego potrzebujesz na posiłki w tym tygodniu.</p></div>
+    <button class="ikbtn" data-udostepnij aria-label="Udostępnij listę">📤</button></header>
+  <section class="postep"><div class="wiersz">${gotowe} z ${n} gotowe<span>Razem ok. ${zl(razem)}</span></div>
+    <div class="pasek"><i style="width:${n ? gotowe / n * 100 : 0}%"></i></div></section>
+  ${grupy || `<p class="puste">Lista jest pusta. ${zaplanowany() ? '' : 'Najpierw wybierz obiady na tydzień w zakładce Jadłospis.'}</p>`}
+  <button class="btn" style="width:100%;margin-top:16px" data-tab="paragony">🧾 Skanuj paragon</button>`;
+}
+function wierszProduktu(p, odh) {
+  const z = p.zrodlo, cena = S.ceny?.[p.k];
+  const zr = p.dom ? 'Masz w domu' : z.promo
+    ? `${esc(z.sklep)}${z.produkt && z.produkt !== p.nazwa ? ` · ${esc(z.produkt)}` : ''}${z.war ? ` · <span class="war">${esc(z.war)}</span>` : ''}`
+    : 'zwykła cena (dowolny sklep)';
+  return `<div class="poz${odh[p.k] ? ' zrobione' : ''}">
+    ${p.dom ? '<span style="width:28px;flex:none"></span>' : `<button class="ok" data-odh="${esc(p.k)}" aria-pressed="${!!odh[p.k]}" aria-label="Odhacz ${esc(p.nazwa)}">${odh[p.k] ? '✓' : ''}</button>`}
+    ${img(p.img, p.nazwa, 'ikp')}
+    <div class="srodek"><div class="nz">${esc(p.nazwa)}</div><div class="sk">${zr}${cena ? ` · ostatnio na paragonie ${zl(cena.cena)}` : ''}</div></div>
+    <div class="il">${esc(p.ilosc)}${p.dom ? '' : `<small>${zl(p.koszt)}</small>`}</div></div>`;
+}
+function wierszNapoju(p, odh) {
+  const k = 'n_' + p.id;
+  return `<div class="poz${odh[k] ? ' zrobione' : ''}">
+    <button class="ok" data-odh="${esc(k)}" aria-pressed="${!!odh[k]}" aria-label="Odhacz ${esc(p.nazwa)}">${odh[k] ? '✓' : ''}</button>
+    ${img(p.img, p.nazwa, 'ikp')}
+    <div class="srodek"><div class="nz">${esc(p.nazwa)}</div><div class="sk">${esc(p.sklep)}${p.war ? ` · <span class="war">${esc(p.war)}</span>` : ''}</div></div>
+    <div class="il">${p.szt} szt.<small>${zl(p.cena * p.szt)}</small></div></div>`;
+}
+
+// ---------- Napoje ----------
+function ostatnioKupowane() {
+  const m = new Map();
+  for (const p of Object.values(S.paragony || {}).sort((a, b) => (a.data || '').localeCompare(b.data || '')))
+    for (const x of p.pozycje || []) if (x.skladnik === 'napoje') m.set(normalizuj(x.nazwa), { nazwa: x.nazwa, cena: Math.round(x.kwota / (x.ilosc || 1) * 100) / 100, data: p.data, sklep: p.sklep });
+  return [...m.values()].reverse().slice(0, 8);
+}
+function wydaneNapoje(start = D0.start) {
+  const par = paragonyTygodnia(S.paragony, start).reduce((a, p) => a + (+p.napoje || 0), 0);
+  const odh = S.tyg?.[start]?.odh || {};
+  // z listy liczymy to, co jeszcze nie kupione (kupione przyjdzie z paragonu)
+  const lista = Object.entries(S.tyg?.[start]?.napoje || {}).filter(([id]) => !odh['n_' + id]).reduce((a, [, n]) => a + n.cena * n.szt, 0);
+  return { paragony: Math.round(par * 100) / 100, lista: Math.round(lista * 100) / 100, razem: Math.round((par + lista) * 100) / 100 };
+}
+function historiaNapojow(ile = 4) {
+  const out = [];
+  for (let i = 1; i <= ile; i++) {
+    const st = plusDni(D0.start, -7 * i), p = paragonyTygodnia(S.paragony, st);
+    if (p.length) out.push({ start: st, kwota: Math.round(p.reduce((a, x) => a + (+x.napoje || 0), 0) * 100) / 100 });
+  }
+  return out;
+}
+function renderNapoje() {
+  const u = ust(), napoje = tyg().napoje || {}, wn = wydaneNapoje(), hn = historiaNapojow();
+  const licznik = id => napoje[id]?.szt || 0;
+  const wiersz = (id, n, opis) => `<div class="oferta">${img(n.img || 'img/produkty/napoj_napoj.webp', n.nazwa, 'ikp')}
+    <div class="srodek" style="flex:1;min-width:0"><div class="nz"><b>${esc(n.nazwa)}</b></div><div class="sk">${opis}</div></div>
+    <div class="ilosc">${licznik(id) ? `<button class="okr" data-napoj="${esc(id)}" data-zm="-1" aria-label="Mniej">−</button><b>${licznik(id)}</b>` : ''}
+      <button class="okr plus" data-napoj="${esc(id)}" data-zm="1" aria-label="Dodaj do listy">+</button></div></div>`;
+  const oferty = D.napoje.map(o => wiersz(o.id, o, `${esc(o.sklep)} · ${fmtIlosc(o.ml, 'ml')} · <b>${zl(o.cena)}</b>${o.cena_reg ? ` <s>${zl(o.cena_reg)}</s>` : ''}${o.war ? ` · <span class="war">${esc(o.war)}</span>` : ''}${o.do ? ` · do ${dataKr(o.do)}` : ''}`)).join('');
+  const ost = ostatnioKupowane();
+  const dodane = Object.entries(napoje);
+  return `<header class="gora"><div><h1>Napoje</h1><p>Promocje na napoje i ile na nie wydajecie.</p></div>
+    <button class="ikbtn" data-ustawienia aria-label="Ustawienia">⚙️</button></header>
+  <section class="budzet"><div class="et">Wydane na napoje w tym tygodniu</div>
+    <div class="kw"><b>${zl(wn.razem)}</b>${u.napojeBudzetWl ? `<span>z ${zl(u.budzetNapoje)}</span>` : ''}</div>
+    ${u.napojeBudzetWl ? `<div class="pasek${wn.razem > u.budzetNapoje ? ' ponad' : ''}"><i style="width:${Math.min(100, wn.razem / (u.budzetNapoje || 1) * 100)}%"></i></div>` : ''}
+    <div class="drobne">Z paragonów: ${zl(wn.paragony)} · na liście zakupów: ${zl(wn.lista)}${dodane.length ? ` (${dodane.map(([, n]) => `${esc(n.nazwa)} ×${n.szt}`).join(', ')})` : ''}</div>
+    ${hn.length ? `<div class="hist-nap">${hn.map(h => `<div><span>${dataKr(h.start)}</span><b>${zl(h.kwota)}</b></div>`).join('')}</div>
+    <div class="drobne">Średnio ${zl(hn.reduce((a, h) => a + h.kwota, 0) / hn.length)} na tydzień (ostatnie ${hn.length} tyg., z paragonów)</div>` : ''}</section>
+  <h2 class="sekcja">W promocji w tym tygodniu</h2>
+  ${oferty || `<p class="puste">W tym tygodniu w gazetce ${esc(zSklepow().replace(/^z /, ''))} nie znalazłem promocji na napoje.${ost.length ? ' Poniżej napoje, które ostatnio kupowaliście (ceny z paragonów).' : ' Gdy zeskanujesz paragon z napojami, pokażą się tu jako „ostatnio kupowane”.'}</p>`}
+  ${ost.length ? `<h2 class="sekcja">Ostatnio kupowane</h2>${ost.map(n => wiersz('p_' + bezpiecznyKlucz(normalizuj(n.nazwa)), n, `${esc(n.sklep || '')} · ${zl(n.cena)} z paragonu ${esc(n.data || '')}`)).join('')}` : ''}`;
+}
+
+// ---------- Skarbonka ----------
+const SK = () => S.skarbonka || {};
+function tygodnieDoRozliczenia() {
+  const lista = doRozliczenia(S.tyg, SK().rozliczone, D0.start);
+  const dzis = new Date().toISOString().slice(0, 10), u = ust();
+  const koniec = D0.dni.at(-1).data, przedWyborami = new Date().getDay() === (+u.dzienWyborow + 6) % 7;
+  if (zaplanowany() && !SK().rozliczone?.[D0.start] && (dzis >= koniec || przedWyborami)) lista.push(D0.start);
+  return lista;
+}
+function rozliczenie(start) {
+  const u = ust(), t = S.tyg?.[start] || {};
+  return resztaTygodnia({ budzet: u.budzet, budzetNapoje: u.napojeBudzetWl ? u.budzetNapoje : 0, liczNapoje: !!u.napojeBudzetWl,
+    paragony: paragonyTygodnia(S.paragony, start), planJedzenie: t.koszt?.j || 0, planNapoje: t.koszt?.n || 0 });
+}
+function kartaSkarbonki() {
+  const s = saldo(SK().wpisy), dr = tygodnieDoRozliczenia();
+  const r = dr.length ? rozliczenie(dr[0]) : null;
+  return `<button class="skarb-karta" data-tab="skarbonka" aria-label="Skarbonka">
+    <span class="swinka-mala">💰</span><span class="srodek"><b>Skarbonka na zachcianki: ${zl(s)}</b>
+    <small>${s < 0 ? `Brakuje ${zl(-s)}` : 'Słodycze, przekąski, coś extra'}</small></span>
+    ${r ? `<span class="pill">${r.doWrzucenia > 0 ? `Wrzuć ${zl(r.doWrzucenia)}` : 'Rozlicz tydzień'}</span>` : '<span class="str">›</span>'}</button>`;
+}
+const zachWl = () => (D.zachcianki || []).filter(z => sklepyWl().includes(z.sklep));
+const planZach = () => Object.values(tyg().zach || {}).reduce((a, z) => a + z.cena * z.szt, 0);
+function renderSkarbonka() {
+  const sk = SK(), s = saldo(sk.wpisy), dr = tygodnieDoRozliczenia(), plan = planZach(), po = Math.round((s - plan) * 100) / 100;
+  const zach = tyg().zach || {};
+  const hist = Object.entries(sk.wpisy || {}).sort((a, b) => (b[1].data || '').localeCompare(a[1].data || '') || b[0].localeCompare(a[0]));
+  const oferta = z => { const n = zach[z.id]?.szt || 0, brak = Math.round((z.cena - Math.max(0, po + (n ? z.cena * n : 0) - (n ? z.cena * (n - 1) : 0))) * 100) / 100;
+    return `<div class="oferta"><span class="ik-zach">🍫</span>
+    <div class="srodek" style="flex:1;min-width:0"><div class="nz"><b>${esc(z.nazwa)}</b></div>
+      <div class="sk">${esc(z.sklep)} · <b>${zl(z.cena)}</b>${z.cena_reg ? ` <s>${zl(z.cena_reg)}</s>` : ''}${z.war ? ` · <span class="war">${esc(z.war)}</span>` : ''}${z.do ? ` · do ${dataKr(z.do)}` : ''}</div>
+      <div class="sk">${n ? `na liście: ${n} szt.` : po >= z.cena ? '<span class="starcza">✓ starcza ze skarbonki</span>' : `<span class="brakuje">brakuje ${zl(z.cena - Math.max(0, po))}</span>`}</div></div>
+    <div class="ilosc">${n ? `<button class="okr" data-zach="${esc(z.id)}" data-zm="-1" aria-label="Mniej">−</button><b>${n}</b>` : ''}
+      <button class="okr plus" data-zach="${esc(z.id)}" data-zm="1" aria-label="Dodaj do listy">+</button></div></div>`; };
+  return `<header class="gora"><div><h1>Skarbonka na zachcianki 💰</h1><p>Co zostanie z budżetu na jedzenie i napoje, wydajecie na słodycze, przekąski i coś extra.</p></div>
+    <button class="ikbtn" data-tab="jadlospis" aria-label="Wróć">✕</button></header>
+  <section class="skarb">
+    <div class="swinka zast" aria-hidden="true">💰</div>
+    <div class="saldo${s < 0 ? ' ujemne' : ''}">${s < 0 ? `Brakuje ${zl(-s)}` : `Masz ${zl(s)}`}</div><div class="et">na zachcianki</div>
+    ${plan ? `<p class="drobne">Zachcianki na liście zakupów: ${zl(plan)}. ${po >= 0 ? `Po zakupach zostanie ${zl(po)}.` : `<span class="brakuje">Brakuje ${zl(-po)}.</span>`}</p>` : ''}
+    <div class="przyciski"><button class="btn glowny" data-ruch="wyplata">🍫 Wydaj na zachciankę</button><button class="btn" data-ruch="wplata">+ Dorzuć</button></div>
+  </section>
+  ${dr.map(st => { const r = rozliczenie(st); return `<button class="baner" data-rozlicz="${st}">🗓️ Tydzień od ${dataKr(st)}: ${r.przekroczono ? `przekroczono o ${zl(r.przekroczono)}` : `zostało ${zl(r.doWrzucenia)}${r.szac ? ' (szacunkowo)' : ''}`}. Rozlicz →</button>`; }).join('')}
+  <h2 class="sekcja">Zachcianki w promocji</h2>
+  ${zachWl().length ? zachWl().map(oferta).join('') : `<p class="puste">W gazetce ${esc(zSklepow().replace(/^z /, ''))} nie znalazłem w tym tygodniu promocji na słodycze i przekąski.</p>`}
+  <h2 class="sekcja">Historia</h2>
+  ${hist.length ? hist.map(([id, w]) => `<div class="paragon"><div class="srodek"><b class="${w.typ === 'wyplata' ? 'minus' : 'plus'}">${w.typ === 'wyplata' ? '−' : '+'}${zl(w.kwota)}</b> · ${esc(w.opis || '')}
+      <div class="drobne">${esc(w.data || '')}${w.typ === 'tydzien' ? ` · budżet ${zl(w.budzet || 0)}, wydane ${zl(w.wydane || 0)}${w.szac ? ' (szacunkowo)' : ''}` : ''}</div></div>
+      ${id.startsWith('p_') ? '' : `<button class="ikbtn" data-usunwpis="${esc(id)}" aria-label="Usuń wpis">🗑️</button>`}</div>`).join('')
+    : '<p class="puste">Jeszcze pusto. Na koniec tygodnia apka zaproponuje wrzucenie tego, co zostało z budżetu na jedzenie i napoje. Zachcianki z paragonów (słodycze, chipsy, lody…) same zmniejszą saldo.</p>'}`;
+}
+function arkuszRozliczenia(start, potem) {
+  const u = ust(), r = rozliczenie(start);
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Rozlicz tydzień"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>💰 Tydzień od ${dataKr(start)}</h2>
+    <div class="osz-poz"><span>Jedzenie: budżet ${zl(u.budzet)}</span><span>wydane ${zl(r.wydJ)}</span></div>
+    ${u.napojeBudzetWl ? `<div class="osz-poz"><span>Napoje: budżet ${zl(u.budzetNapoje)}</span><span>wydane ${zl(r.wydN)}</span></div>` : '<p class="drobne">Napoje nie wliczają się do skarbonki (bez budżetu na napoje).</p>'}
+    <p class="drobne">${r.szac ? 'Brak paragonów z tego tygodnia, więc „wydane” to koszt z planu (szacunkowo).' : `Wydane według ${paragonyTygodnia(S.paragony, start).length} paragonów.`}</p>
+    ${r.przekroczono ? `<div class="kontrola zle">Przekroczono budżet o ${zl(r.przekroczono)}. Do skarbonki nic nie trafia.</div>`
+      : `<div class="kontrola ok">Zostało ${zl(r.doWrzucenia)}</div>
+      <label class="pole"><span>Ile wrzucić do skarbonki (zł)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-kwotawrzuc value="${r.doWrzucenia.toFixed(2)}"></label>`}
+    <div class="przyciski"><button class="btn" data-pomin="${start}" data-potem="${potem || ''}">${r.przekroczono ? 'OK, zamknij tydzień' : 'Pomiń'}</button>
+      ${r.przekroczono ? '' : `<button class="btn glowny" data-wrzuc="${start}" data-potem="${potem || ''}">Wrzuć do skarbonki</button>`}</div>
+  </div></div>`);
+}
+function zamknijTydzien(start, kwota) {
+  const u = ust(), r = rozliczenie(start);
+  if (kwota > 0) store.ustaw(`skarbonka/wpisy/t_${start}`, { typ: 'tydzien', data: plusDni(start, 6) <= new Date().toISOString().slice(0, 10) ? plusDni(start, 6) : new Date().toISOString().slice(0, 10),
+    kwota: Math.round(kwota * 100) / 100, opis: `Reszta z tygodnia od ${dataKr(start)}`, budzet: u.budzet + (u.napojeBudzetWl ? u.budzetNapoje : 0), wydane: Math.round((r.wydJ + r.wydN) * 100) / 100, szac: r.szac });
+  store.ustaw(`skarbonka/rozliczone/${start}`, true);
+}
+function arkuszRuchu(typ) {
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="${typ === 'wplata' ? 'Wpłać' : 'Wypłać'}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>${typ === 'wplata' ? 'Dorzuć do skarbonki' : '🍫 Wydaj na zachciankę'}</h2>
+    ${typ === 'wyplata' ? `<p class="drobne">W skarbonce: ${zl(saldo(SK().wpisy))}</p>` : ''}
+    <label class="pole"><span>Kwota (zł)</span><input type="number" min="0.01" step="0.01" inputmode="decimal" data-ruchkwota autofocus></label>
+    <label class="pole"><span>Opis</span><input data-ruchopis placeholder="${typ === 'wplata' ? 'np. reszta z zakupów' : 'np. czekolada, lody, chipsy'}"></label>
+    <div class="przyciski"><button class="btn glowny" data-zapiszruch="${typ}">Zapisz</button></div></div></div>`);
+}
+// ---------- Przepisy ----------
+function renderPrzepisy() {
+  const lista = Object.entries(D.dania).filter(([id, r]) => filtr === 'wszystkie' || (filtr === 'ulubione' ? ulub(id) : r.typ === filtr))
+    .sort((a, b) => (ulub(b[0]) - ulub(a[0])) || b[1].ocena - a[1].ocena);
+  const nUl = Object.keys(D.dania).filter(ulub).length;
+  return `<header class="gora"><div><h1>Przepisy</h1><p>${Object.keys(D.dania).length} dań bez mięsa i ryb</p></div></header>
+  <div class="chipsy">${[['wszystkie', 'Wszystkie'], ['ulubione', `♥ Ulubione${nUl ? ` (${nUl})` : ''}`], ['obiad', 'Drugie dania'], ['zupa', 'Zupy']].map(([k, t]) =>
+    `<button class="chip${filtr === k ? ' on' : ''}" data-filtr="${k}">${t}</button>`).join('')}</div>
+  ${lista.length ? `<div class="siatka">${lista.map(([id, r]) => `<div class="kafel"><button class="kafel-klik" data-przepis="${esc(id)}">${img(r.img, r.nazwa)}
+    <div><b>${esc(r.nazwa)}</b><small>${r.typ === 'zupa' ? '🥣' : '🍽️'} ${r.czas} min · ★ ${ocena(r)}</small></div></button>${serce(id)}</div>`).join('')}</div>`
+    : '<p class="puste">Nie masz jeszcze ulubionych. Kliknij ♡ przy przepisie.</p>'}
+  <p class="ai">Zdjęcia dań i ikony produktów wygenerowane przez AI.</p>`;
+}
+
+// ---------- Paragony ----------
+function renderParagony() {
+  if (wer) return renderWeryfikacja();
+  const lista = Object.entries(S.paragony || {}).sort((a, b) => (b[1].data || '').localeCompare(a[1].data || ''));
+  return `<header class="gora"><div><h1>Paragony</h1><p>Zdjęcie albo PDF paragonu: apka odczyta pozycje i porówna z budżetem.</p></div></header>
+  <label class="btn glowny" style="display:block;text-align:center">📷 Dodaj paragon<input type="file" accept="image/*,application/pdf" data-plik hidden></label>
+  <div id="ocr"></div>
+  <h2 class="sekcja">Zapisane</h2>
+  ${lista.length ? lista.map(([id, p]) => `<div class="paragon"><div class="srodek"><b>${zl(p.suma || 0)}</b> · ${esc(p.sklep || 'sklep')}
+      <div class="drobne">${esc(p.data || '')} · jedzenie ${zl(p.jedzenie || 0)} · napoje ${zl(p.napoje || 0)}${p.zachcianki ? ` · zachcianki ${zl(p.zachcianki)}` : ''} · ${p.pozycje?.length || 0} pozycji</div></div>
+      <button class="ikbtn" data-usunparagon="${esc(id)}" aria-label="Usuń paragon">🗑️</button></div>`).join('') : '<p class="puste">Jeszcze nie ma paragonów.</p>'}
+  <p class="drobne">Odczyt działa w przeglądarce (Tesseract.js), zdjęcie nie jest nigdzie wysyłane. Najlepiej działa e-paragon (PDF) albo równe, ostre zdjęcie.</p>`;
+}
+
+const OPCJE_SKL = () => [['', '— wybierz —'], ...Object.entries(D.skladniki).map(([k, s]) => [k, s.nazwa]).sort((a, b) => a[1].localeCompare(b[1], 'pl')), ['napoje', 'Napoje'], ['zachcianki', 'Zachcianka (słodycze, przekąski)'], ['inne', 'Inne (nie z listy)']];
+function renderWeryfikacja() {
+  const suma = Math.round(wer.pozycje.reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
+  const zgodna = wer.sumaPln != null && Math.abs(suma - wer.sumaPln) < 0.015;
+  const opcje = OPCJE_SKL();
+  return `<header class="gora"><div><h1>Sprawdź paragon</h1><p>Popraw nazwy, kwoty i przypisz pozycje. Nowe skróty apka zapamięta.</p></div></header>
+  <div class="kontrola ${zgodna ? 'ok' : 'zle'}">${wer.sumaPln == null ? `Suma pozycji ${zl(suma)}. Nie znalazłem „Suma PLN”, wpisz ją niżej.` :
+    zgodna ? `✓ Suma się zgadza: ${zl(suma)}` : `Suma pozycji ${zl(suma)} ≠ Suma PLN ${zl(wer.sumaPln)} (różnica ${zl(Math.abs(suma - wer.sumaPln))})`}</div>
+  <label class="pole"><span>Suma PLN z paragonu</span><input type="number" step="0.01" inputmode="decimal" data-wer="sumaPln" value="${wer.sumaPln ?? ''}"></label>
+  <div style="display:flex;gap:10px"><label class="pole" style="flex:1"><span>Sklep</span><select data-wer="sklep">${['Biedronka', 'Netto', 'Lidl', 'Inny'].map(s => `<option${wer.sklep === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
+  <label class="pole" style="flex:1"><span>Data</span><input type="date" data-wer="data" value="${esc(wer.data)}"></label></div>
+  <div class="wer">${wer.pozycje.map((p, i) => `<div class="rz${p.znany ? '' : ' nowy'}">
+    <input value="${esc(p.nazwa)}" data-poz="${i}" data-pole="nazwa" aria-label="Nazwa">
+    <input type="number" step="0.01" inputmode="decimal" value="${p.doZaplaty}" data-poz="${i}" data-pole="doZaplaty" aria-label="Kwota">
+    <button class="x" data-usunpoz="${i}" aria-label="Usuń pozycję">✕</button>
+    <select data-poz="${i}" data-pole="skladnik" aria-label="Co to jest">${opcje.map(([k, t]) => `<option value="${k}"${(p.skladnik || '') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    </div>`).join('')}</div>
+  <div class="przyciski"><button class="btn maly" data-dodajpoz>+ Pozycja</button></div>
+  <div class="przyciski"><button class="btn" data-anuluj>Anuluj</button><button class="btn glowny" data-zapiszparagon>Zapisz paragon</button></div>`;
+}
+
+// ---------- arkusze ----------
+function renderUstawienia() {
+  const u = ust();
+  return `<div class="panel" role="dialog" aria-label="Ustawienia"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>Ustawienia</h2>
+    <label class="pole"><span>Budżet na jedzenie na tydzień (zł)</span><input type="number" min="20" step="5" inputmode="numeric" data-ust="budzet" value="${u.budzet}"></label>
+    <label class="przelacznik"><input type="checkbox" data-ustbool="napojeBudzetWl"${u.napojeBudzetWl ? ' checked' : ''}> Budżet na napoje</label>
+    ${u.napojeBudzetWl ? `<label class="pole"><span>Budżet na napoje na tydzień (zł)</span><input type="number" min="0" step="5" inputmode="numeric" data-ust="budzetNapoje" value="${u.budzetNapoje}"></label>` : '<p class="drobne" style="margin-top:0">Wyłączony: napoje są tylko zliczane.</p>'}
+    <label class="pole"><span>Liczba osób</span><select data-ust="osoby">${[1, 2, 3, 4, 5, 6].map(n => `<option${u.osoby === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="pole"><span>Dzień wyborów (tego dnia apka przypomni o wyborze 7 obiadów)</span><select data-ust="dzienWyborow">${[1, 2, 3, 4, 5, 6, 0].map(n => `<option value="${n}"${+u.dzienWyborow === n ? ' selected' : ''}>${DNI_TYG[n]}</option>`).join('')}</select></label>
+    <div class="pole"><span>Sklepy z promocjami</span>${(D0.sklepy || []).map(s => `<label class="przelacznik"><input type="checkbox" data-sklep="${esc(s)}"${sklepyWl().includes(s) ? ' checked' : ''}> ${esc(s)}</label>`).join('')}
+      <p class="drobne">Produkty bez promocji w wybranych sklepach liczone są zwykłą ceną.</p></div>
+    <h2 class="sekcja">Wspólne gospodarstwo</h2>
+    <p class="drobne">Stan: ${syncTxt()}${store.blad ? ` · ${esc(store.blad)}` : ''}. Osoby w gospodarstwie: ${Object.keys(S.members || {}).length || 1}.</p>
+    <div class="przyciski"><button class="btn glowny" data-zapros>Zaproś drugą osobę</button></div>
+    <div id="zaproszenie"></div>
+    <label class="pole"><span>Masz kod od drugiej osoby? Wpisz go tutaj</span><input data-kod placeholder="np. K7M2PX9Q" autocapitalize="characters"></label>
+    <div class="przyciski"><button class="btn" data-dolacz>Dołącz do gospodarstwa</button></div>
+    <p class="ai">Zdjęcia wygenerowane przez AI. Ceny z gazetek odczytane automatycznie: sprawdzaj je na półce.</p>
+  </div></div>`;
+}
+
+function otworzPrzepis(id) {
+  const r = D.dania[id], u = ust(), k = kosztDaniaOsobno(D, id, u.osoby, u.porcje);
+  const pole = r.typ === 'zupa' ? 'z' : 'o', wd = zaplanowany() ? wybor()[dzien] : null;
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="${esc(r.nazwa)}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button>
+    ${img(r.img, r.nazwa, 'zdj')}<div class="wn">
+    <div class="typ" style="color:var(--zielony2);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase">${r.typ === 'zupa' ? 'Zupa' : 'Drugie danie'}</div>
+    <h2>${esc(r.nazwa)} ${serce(id)}</h2>
+    <div class="drobne">${r.czas} min · ${porcjeTxt(u)} · ★ ${ocena(r)} · ok. ${zl(k.suma)} (zużyjesz ok. ${zl(k.zuzyte)})</div>
+    <h3>Składniki</h3><ul>${Object.entries(r.skl).map(([s, v]) => {
+      const sk = D.skladniki[s], q = v * u.osoby * u.porcje, nat = sk?.j === 'g' && sk?.naturalne && q >= sk.naturalne[0] * 0.75 ? ` (${naturalna(sk.naturalne, q)})` : '';
+      return `<li>${esc(sk?.nazwa || s)}: ${fmtIlosc(q, sk?.j || 'g')}${nat}</li>`;
+    }).join('')}</ul>
+    <h3>Przygotowanie</h3><ol>${r.kroki.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    ${wd && wd[pole] !== id ? `<div class="przyciski"><button class="btn glowny" data-nadzien="${esc(id)}">Ustaw na ${esc(D.dni[dzien].dzien.toLowerCase())}</button></div>` : ''}
+  </div></div>`);
+}
+
+function arkuszPrzenies(pole) {
+  const w = wybor();
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Zamień z dniem"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>Zamień ${pole === 'z' ? 'zupę' : 'danie'} z dniem…</h2>
+    <p class="drobne">${esc(D.dni[dzien].dzien)}: ${esc(D.dania[w[dzien][pole]]?.nazwa || 'brak')}</p>
+    ${D.dni.map((d, i) => i === dzien ? '' : `<button class="wiersz-dnia" data-zamienzdniem="${i}" data-pole="${pole}"><b>${esc(d.dzien)} ${dataKr(d.data)}</b><span>${esc(D.dania[w[i][pole]]?.nazwa || '— brak —')}</span></button>`).join('')}
+  </div></div>`);
+}
+
+function arkuszWybierzNa(pole) {
+  const p = pula(), w = wybor(), uzyte = new Set(w.flatMap(x => [x.o, x.z, ...x.x]));
+  const lista = (pole === 'z' ? p.zupy : p.obiady).filter(id => !uzyte.has(id));
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Wybierz danie"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>${pole === 'z' ? 'Zupa' : 'Drugie danie'} na ${esc(D.dni[dzien].dzien.toLowerCase())}</h2>
+    <div class="siatka">${lista.map(id => { const r = D.dania[id]; return `<div class="kafel"><button class="kafel-klik" data-nadzien="${esc(id)}">${img(r.img, r.nazwa)}<div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)}</small></div></button>${serce(id)}</div>`; }).join('') || '<p class="puste">Wszystkie propozycje są już w tygodniu.</p>'}</div>
+  </div></div>`);
+}
+
+function pokazArkusz(html) { const a = $('#arkusz'); a.innerHTML = html; a.hidden = false; a.querySelector('.zamknij')?.focus({ preventScroll: true }); }
+function zamknijArkusz() { const a = $('#arkusz'); a.hidden = true; a.innerHTML = ''; }
+const odswiezArkusz = () => { const p = $('#arkusz .panel'); if (p && p.getAttribute('aria-label') === 'Ustawienia') { const y = $('#arkusz .panel').scrollTop; pokazArkusz(renderUstawienia()); $('#arkusz .panel').scrollTop = y; } };
+
+function render() {
+  if (!D) return;
+  const y = scrollY;
+  $('#ekran').innerHTML = { jadlospis: renderJadlospis, zakupy: renderZakupy, napoje: renderNapoje, skarbonka: renderSkarbonka, przepisy: renderPrzepisy, paragony: renderParagony }[tab]();
+  document.querySelectorAll('.dol button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  scrollTo(0, y);
+}
+
+// ---------- akcje ----------
+function dopelnij() {
+  const u = ust(), w = wybor(), p = pula();
+  const koszt = ww => sumaJedzenia(listaZakupow(D, ww, u.osoby, u.porcje));
+  const uzyte = () => new Set(w.flatMap(x => [x.o, x.z, ...x.x]));
+  for (let i = 0; i < 7; i++) if (!w[i].z) {
+    const id = p.zupy.find(s => !uzyte().has(s)); if (!id) break;
+    const t = structuredClone(w); t[i].z = id; if (koszt(t) <= u.budzet) w[i] = t[i];
+  }
+  let dodano = true;
+  while (dodano) {
+    dodano = false; let best = null;
+    for (const id of p.obiady) {
+      if (uzyte().has(id)) continue;
+      for (let i = 0; i < 7; i++) {
+        if (w[i].x.length >= 1) continue;
+        const t = structuredClone(w); t[i].x = [...t[i].x, id];
+        const c = koszt(t), s = D.dania[id].ocena + (ulub(id) ? 0.5 : 0) - c / 100;
+        if (c <= u.budzet && (!best || s > best.s)) best = { i, s, t };
+      }
+    }
+    if (best) { w[best.i] = best.t[best.i]; dodano = true; }
+  }
+  w.forEach((x, i) => store.ustaw(P(`wybor/${i}`), { o: x.o, z: x.z || null, x: x.x.length ? x.x : null }));
+  toast(`Wybrane dania: ${zl(koszt(w))} z ${zl(u.budzet)}`);
+}
+
+async function udostepnij() {
+  const l = zakupy().filter(p => !p.dom), odh = tyg().odh || {};
+  const napoje = Object.values(tyg().napoje || {});
+  const t = ['Zakupy na tydzień', ...D.grupy.flatMap(g => {
+    const p = (g === 'Napoje' || g === 'Napoje zero') ? napoje.map(n => `${n.nazwa} – ${n.szt} szt. (${n.sklep})`) : l.filter(x => x.grupa === g && !odh[x.k]).map(x => `${x.nazwa} – ${x.ilosc} (${x.zrodlo.promo ? x.zrodlo.sklep : 'zwykła cena'}, ${zl(x.koszt)})`);
+    return p.length ? ['', g.toUpperCase(), ...p.map(x => '☐ ' + x)] : [];
+  })].join('\n');
+  try {
+    if (navigator.share) await navigator.share({ title: 'Zakupy na tydzień', text: t });
+    else { await navigator.clipboard.writeText(t); toast('Skopiowano listę'); }
+  } catch { /* anulowano */ }
+}
+
+async function wczytajParagon(plik) {
+  const el = $('#ocr');
+  const postep = p => { el.innerHTML = `<p class="drobne">Odczytuję paragon… ${Math.round(p * 100)}%</p><div class="postepOcr"><i style="width:${p * 100}%"></i></div>`; };
+  postep(0.02);
+  try {
+    let tekst = '';
+    if (plik.type === 'application/pdf') {
+      const r = await tekstZPdf(plik, postep);
+      tekst = r.tekst;
+      if (!parsuj(tekst).pozycje.length && r.obrazy.length) tekst = await ocr(r.obrazy, postep);
+    } else tekst = await ocr([plik], postep);
+    const p = parsuj(tekst, S.slownik || {});
+    if (!p.pozycje.length) { el.innerHTML = `<p class="puste">Nie znalazłem pozycji na paragonie. Spróbuj ostrzejszego zdjęcia (paragon na ciemnym tle, cały w kadrze) albo e-paragonu PDF.</p>`; return; }
+    const data = (tekst.match(/(\d{4})-(\d{2})-(\d{2})/) || tekst.match(/(\d{2})[.-](\d{2})[.-](\d{4})/));
+    wer = {
+      pozycje: p.pozycje.map(x => ({ ...x, znany: !!x.skladnik })), sumaPln: p.sumaPln,
+      sklep: /biedronk|jeronimo/i.test(tekst) ? 'Biedronka' : /netto/i.test(tekst) ? 'Netto' : /lidl/i.test(tekst) ? 'Lidl' : 'Inny',
+      data: data ? (data[1].length === 4 ? `${data[1]}-${data[2]}-${data[3]}` : `${data[3]}-${data[2]}-${data[1]}`) : new Date().toISOString().slice(0, 10),
+    };
+    render(); scrollTo(0, 0);
+  } catch (e) {
+    console.error(e);
+    el.innerHTML = `<p class="puste">Nie udało się odczytać paragonu (${esc(e.message || e)}). Odczyt potrzebuje internetu przy pierwszym użyciu.</p>`;
+  }
+}
+
+function zapiszParagon() {
+  const poz = wer.pozycje.filter(p => p.nazwa.trim());
+  const suma = Math.round(poz.reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
+  const napoje = Math.round(poz.filter(p => p.skladnik === 'napoje').reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
+  const zachP = poz.filter(p => p.skladnik === 'zachcianki' || p.skladnik === 'slodycze');
+  const zach = Math.round(zachP.reduce((a, p) => a + (+p.doZaplaty || 0), 0) * 100) / 100;
+  const id = `${wer.data}_${Date.now().toString(36)}`;
+  const salPrzed = saldo(SK().wpisy);
+  if (zach > 0) store.ustaw(`skarbonka/wpisy/p_${id}`, { typ: 'wyplata', kwota: zach, data: wer.data,
+    opis: `Zachcianki z paragonu: ${zachP.map(p => p.nazwa).join(', ').slice(0, 80)}` });
+  store.ustaw(`paragony/${id}`, {
+    data: wer.data, sklep: wer.sklep, suma, sumaPln: wer.sumaPln ?? null, napoje, zachcianki: zach, jedzenie: Math.round((suma - napoje - zach) * 100) / 100,
+    pozycje: poz.map(p => ({ nazwa: p.nazwa, ilosc: +p.ilosc || 1, kwota: +p.doZaplaty || 0, skladnik: p.skladnik || null })),
+  });
+  const naLiscie = new Set(zakupy().map(p => p.k));
+  let odh = 0;
+  for (const p of poz) {
+    if (p.skladnik && !p.znany) store.ustaw(`slownik/${bezpiecznyKlucz(normalizuj(p.nazwa))}`, p.skladnik);
+    if (p.skladnik && D.skladniki[p.skladnik]) {
+      store.ustaw(`ceny/${p.skladnik}`, { cena: +p.doZaplaty || 0, ilosc: +p.ilosc || 1, nazwa: p.nazwa, data: wer.data, sklep: wer.sklep });
+      if (naLiscie.has(p.skladnik) && !tyg().odh?.[p.skladnik]) { store.ustaw(P(`odh/${p.skladnik}`), true); odh++; }
+    }
+  }
+  wer = null; render();
+  toast(`Zapisano paragon ${zl(suma)}${odh ? `, odhaczono ${odh} pozycji` : ''}${zach ? `. Zachcianki ${zl(zach)} ze skarbonki${zach > salPrzed ? ` (brakuje ${zl(zach - Math.max(0, salPrzed))})` : ''}` : ''}`);
+}
+
+function zmienNapoj(id, zm) {
+  const cur = tyg().napoje?.[id];
+  let baza = cur;
+  if (!baza) {
+    const o = D.napoje.find(x => x.id === id);
+    if (o) baza = { nazwa: o.nazwa, sklep: o.sklep, cena: o.cena, war: o.war || null, img: o.img };
+    else { const n = ostatnioKupowane().find(x => 'p_' + bezpiecznyKlucz(normalizuj(x.nazwa)) === id); if (n) baza = { nazwa: n.nazwa, sklep: n.sklep || '', cena: n.cena, war: null, img: 'img/produkty/napoj_napoj.webp' }; }
+  }
+  if (!baza) return;
+  const szt = (cur?.szt || 0) + zm;
+  store.ustaw(P(`napoje/${id}`), szt > 0 ? { ...baza, szt } : null);
+}
+
+// ---------- zdarzenia ----------
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button, [data-przepis]');
+  if (!t) { if (e.target.id === 'arkusz') zamknijArkusz(); return; }
+  const d = t.dataset;
+  if (d.tab) { tab = d.tab; if (tab !== 'jadlospis') wybieranie = false; render(); scrollTo(0, 0); return; }
+  if (d.ulub) { store.ustaw(`ulubione/${d.ulub}`, ulub(d.ulub) ? null : true); if (!$('#arkusz').hidden) { const b = $(`#arkusz [data-ulub="${CSS.escape(d.ulub)}"]`); if (b) b.outerHTML = serce(d.ulub); } return; }
+  if (d.dzien) { dzien = +d.dzien; render(); return; }
+  if (d.rozlicz) { arkuszRozliczenia(d.rozlicz); return; }
+  if (d.wrzuc || d.pomin) {
+    const st = d.wrzuc || d.pomin, kw = d.wrzuc ? parseFloat(($('[data-kwotawrzuc]')?.value || '0').replace(',', '.')) || 0 : 0;
+    zamknijTydzien(st, kw); zamknijArkusz();
+    if (kw > 0) toast(`💰 +${zl(kw)} w skarbonce`);
+    if (d.potem === 'wybor') zacznijWybor(true); else render();
+    return;
+  }
+  if (d.ruch) { arkuszRuchu(d.ruch); return; }
+  if (d.zapiszruch) {
+    const kw = parseFloat(($('[data-ruchkwota]').value || '').replace(',', '.'));
+    if (!(kw > 0)) { toast('Wpisz kwotę'); return; }
+    const sal = saldo(SK().wpisy);
+    if (d.zapiszruch === 'wyplata' && kw > sal && !confirm(`W skarbonce jest ${zl(sal)}, brakuje ${zl(kw - sal)}. Zapisać mimo to?`)) return;
+    store.ustaw(`skarbonka/wpisy/r_${Date.now().toString(36)}`, { typ: d.zapiszruch, kwota: Math.round(kw * 100) / 100, data: new Date().toISOString().slice(0, 10),
+      opis: $('[data-ruchopis]').value.trim() || (d.zapiszruch === 'wplata' ? 'Dorzucone' : 'Zachcianka') });
+    zamknijArkusz(); return;
+  }
+  if (d.usunwpis) { if (confirm('Usunąć ten wpis ze skarbonki?')) { store.ustaw(`skarbonka/wpisy/${d.usunwpis}`, null); if (d.usunwpis.startsWith('t_')) store.ustaw(`skarbonka/rozliczone/${d.usunwpis.slice(2)}`, null); } return; }
+  if (d.przepis && !e.target.closest('.akcje')) { otworzPrzepis(d.przepis); return; }
+  if ('wybieraj' in d) { zacznijWybor(); return; }
+  if ('zamknijwybor' in d) { wybieranie = false; render(); return; }
+  if (d.zaznacz) {
+    const pole = D.dania[d.zaznacz].typ === 'zupa' ? 'z' : 'o', on = !!tyg().zazn?.[pole]?.[d.zaznacz];
+    if (!on && pole === 'o' && zazn().o.length >= CEL) { toast(`Wybrano już ${CEL}. Odznacz któreś danie.`); return; }
+    if (!on && pole === 'z' && zazn().z.length >= CEL) { toast(`Maksymalnie ${CEL} zup.`); return; }
+    store.ustaw(P(`zazn/${pole}/${d.zaznacz}`), on ? null : Date.now()); return;
+  }
+  if ('rozloz' in d) { rozlozTydzien(); return; }
+  if (d.zamien) {
+    const pole = d.zamien === 'zupa' ? 'z' : 'o', p = pula(), w = wybor(), uzyte = new Set(w.flatMap(x => [x.o, x.z, ...x.x]));
+    const lista = pole === 'z' ? p.zupy : p.obiady, start = Math.max(0, lista.indexOf(w[dzien][pole]));
+    const nast = [...lista.slice(start + 1), ...lista.slice(0, start)].find(id => !uzyte.has(id));
+    if (nast) ustawWybor(dzien, pole, nast); else toast('Wszystkie propozycje z puli są już w tygodniu.');
+    return;
+  }
+  if (d.przenies) { arkuszPrzenies(d.przenies === 'zupa' ? 'z' : 'o'); return; }
+  if (d.zamienzdniem) {
+    const i = +d.zamienzdniem, pole = d.pole, w = wybor(), a = w[dzien][pole], b = w[i][pole];
+    ustawWybor(dzien, pole, b || null); ustawWybor(i, pole, a || null);
+    zamknijArkusz(); toast(`Zamieniono: ${D.dni[dzien].dzien.toLowerCase()} ⇄ ${D.dni[i].dzien.toLowerCase()}`); return;
+  }
+  if (d.wybierzna) { arkuszWybierzNa(d.wybierzna); return; }
+  if (d.usun === 'zupa') { ustawWybor(dzien, 'z', null); return; }
+  if (d.usun === 'extra') { const x = wybor()[dzien].x.filter((_, i) => i !== +d.i); ustawWybor(dzien, 'x', x.length ? x : null); return; }
+  if ('dopelnij' in d) { dopelnij(); return; }
+  if (d.porcje) { store.ustaw('ust/porcje', +d.porcje); return; }
+  if (d.odh) { store.ustaw(P(`odh/${d.odh}`), tyg().odh?.[d.odh] ? null : true); return; }
+  if (d.napoj) { zmienNapoj(d.napoj, +d.zm); return; }
+  if (d.zach) {
+    const z = D.zachcianki.find(x => x.id === d.zach); if (!z) return;
+    const szt = (tyg().zach?.[d.zach]?.szt || 0) + +d.zm;
+    if (+d.zm > 0 && planZach() + z.cena > saldo(SK().wpisy)) toast(`Uwaga: w skarbonce brakuje ${zl(planZach() + z.cena - Math.max(0, saldo(SK().wpisy)))}`);
+    store.ustaw(P(`zach/${d.zach}`), szt > 0 ? { nazwa: z.nazwa, sklep: z.sklep, cena: z.cena, war: z.war || null, szt } : null);
+    return;
+  }
+  if ('udostepnij' in d) { udostepnij(); return; }
+  if (d.filtr) { filtr = d.filtr; render(); return; }
+  if ('ustawienia' in d) { pokazArkusz(renderUstawienia()); return; }
+  if ('zamknij' in d) { zamknijArkusz(); return; }
+  if (d.nadzien) {
+    const r = D.dania[d.nadzien], w = wybor(), pole = r.typ === 'zupa' ? 'z' : 'o';
+    const gdzie = w.findIndex(x => x[pole] === d.nadzien);
+    if (gdzie >= 0 && gdzie !== dzien) ustawWybor(gdzie, pole, w[dzien][pole] || null);   // było na innym dniu: zamiana
+    ustawWybor(dzien, pole, d.nadzien);
+    zamknijArkusz(); tab = 'jadlospis'; wybieranie = false; render(); toast(`${r.nazwa}: ${D.dni[dzien].dzien.toLowerCase()}`); return;
+  }
+  if ('zapros' in d) {
+    const el = $('#zaproszenie');
+    try {
+      const kod = await store.kodZaproszenia(), link = `${location.origin}${location.pathname}?dolacz=${kod}`;
+      el.innerHTML = `<div class="kontrola ok">Kod: <b style="font-size:20px;letter-spacing:.1em">${kod}</b><br><span class="drobne">Druga osoba otwiera link albo wpisuje kod w Ustawieniach.</span></div>`;
+      const tekst = `Dołącz do naszego jadłospisu „Tydzień za 150”: ${link} (kod ${kod})`;
+      if (navigator.share) navigator.share({ title: 'Tydzień za 150', text: tekst }).catch(() => {});
+      else { navigator.clipboard?.writeText(tekst); toast('Skopiowano link zaproszenia'); }
+    } catch (er) { el.innerHTML = `<p class="puste">${esc(er.message)}</p>`; }
+    return;
+  }
+  if ('dolacz' in d) {
+    const kod = document.querySelector('[data-kod]').value;
+    try { await store.dolacz(kod); zamknijArkusz(); toast('Dołączono do gospodarstwa'); } catch (er) { toast(er.message); }
+    return;
+  }
+  if (d.usunparagon) { if (confirm('Usunąć ten paragon?')) { store.ustaw(`paragony/${d.usunparagon}`, null); store.ustaw(`skarbonka/wpisy/p_${d.usunparagon}`, null); } return; }
+  if ('anuluj' in d) { wer = null; render(); return; }
+  if ('dodajpoz' in d) { wer.pozycje.push({ nazwa: '', doZaplaty: 0, ilosc: 1, skladnik: '', znany: false }); render(); return; }
+  if (d.usunpoz) { wer.pozycje.splice(+d.usunpoz, 1); render(); return; }
+  if ('zapiszparagon' in d) { zapiszParagon(); return; }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if ('plik' in d && t.files[0]) { wczytajParagon(t.files[0]); t.value = ''; return; }
+  if (d.ust) { const v = +t.value; if (v >= 0) store.ustaw(`ust/${d.ust}`, v); return; }
+  if (d.sklep) { store.ustaw(`ust/sklepy/${d.sklep}`, t.checked); return; }
+  if (d.ustbool) { store.ustaw(`ust/${d.ustbool}`, t.checked); return; }
+  if (d.poz) { const p = wer.pozycje[+d.poz]; p[d.pole] = d.pole === 'doZaplaty' ? parseFloat(t.value.replace(',', '.')) || 0 : t.value; render(); return; }
+  if (d.wer) { wer[d.wer] = d.wer === 'sumaPln' ? (t.value === '' ? null : parseFloat(t.value)) : t.value; render(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#arkusz').hidden) zamknijArkusz(); });
+
+// ---------- start ----------
+let ostatnieSklepy = '';
+async function start() {
+  try {
+    D0 = await (await fetch('dane/tydzien.json', { cache: 'no-cache' })).json();
+  } catch {
+    $('#ekran').innerHTML = '<p class="puste">Nie udało się wczytać danych tygodnia. Sprawdź internet i odśwież.</p>'; return;
+  }
+  przeliczDane();
+  const dzis = new Date().toISOString().slice(0, 10);
+  dzien = Math.max(0, D0.dni.findIndex(x => x.data === dzis));
+  store.onChange(s => {
+    S = s || {};
+    const sk = JSON.stringify(sklepyWl());
+    if (sk !== ostatnieSklepy) { ostatnieSklepy = sk; przeliczDane(); }
+    render(); odswiezArkusz();
+  });
+  await store.start();
+  const q = new URLSearchParams(location.search);
+  if (['jadlospis', 'zakupy', 'napoje', 'skarbonka', 'przepisy', 'paragony'].includes(q.get('tab'))) { tab = q.get('tab'); render(); }
+  if (q.has('wybor')) zacznijWybor();
+  if (q.get('przepis') && D.dania[q.get('przepis')]) otworzPrzepis(q.get('przepis'));
+  const kod = q.get('dolacz');
+  if (kod && store.polaczony && confirm(`Dołączyć do wspólnego jadłospisu (kod ${kod})? Twoje obecne dane na tym urządzeniu zostaną zastąpione wspólnymi.`)) {
+    try { await store.dolacz(kod); toast('Dołączono do gospodarstwa'); } catch (er) { toast(er.message); }
+    history.replaceState(null, '', location.pathname);
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+start();

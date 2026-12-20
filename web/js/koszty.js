@@ -1,0 +1,98 @@
+// Liczenie kosztów i listy zakupów (ta sama logika co w Pythonie: ZrodloCeny.koszt, koszt_dania_osobno).
+
+/** Koszt kupienia q jednostek ze źródła z: [zł, kupiona ilość, liczba opakowań|null]. */
+export function zrKoszt(z, q) {
+  if (z.waga) {
+    const b = Math.max(q, Math.min(150, z.opak));
+    return [b * z.cena / z.opak, b, null];
+  }
+  const n = Math.max(Math.ceil(q / z.opak - 1e-9), z.min || 1);
+  return [n * z.cena, n * z.opak, n];
+}
+
+/** Najtańsze źródło dla ilości q: {z, koszt, kupic, n} albo null. */
+export function najtaniej(sk, q, wymusWage = 0) {
+  let best = null;
+  for (const z of sk.zr) {
+    const [koszt, kupic, n] = zrKoszt(z, z.waga ? Math.max(q, wymusWage) : q);
+    if (!best || koszt < best.koszt - 1e-9) best = { z, koszt, kupic, n };
+  }
+  return best;
+}
+
+/** Ilość w naturalnych jednostkach: nat = [gramów na sztukę, nazwa]. */
+export function naturalna(nat, q) {
+  if (!nat) return null;
+  const szt = Math.max(1, Math.round(q / nat[0] + 0.25));
+  let nazwa = nat[1];
+  if (nazwa === 'główka') nazwa = szt === 1 ? 'główka' : (szt % 10 >= 2 && szt % 10 <= 4 && !(szt % 100 >= 12 && szt % 100 <= 14)) ? 'główki' : 'główek';
+  return `${szt} ${nazwa}`;
+}
+
+export function fmtIlosc(q, j) {
+  if (j === 'szt') return `${Math.ceil(q - 1e-9)} szt.`;
+  const u = j === 'ml' ? ['ml', 'l'] : ['g', 'kg'];
+  return q >= 1000 ? `${(q / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ${u[1]}` : `${Math.round(q)} ${u[0]}`;
+}
+
+export const zl = v => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
+
+/** Lista wybranych dań z wyboru tygodnia: [{dzien, id}] */
+export function wybraneDania(dane, wybor) {
+  const out = [];
+  dane.dni.forEach((d, i) => {
+    const w = wybor?.[i] || {};
+    for (const id of [w.o, w.z, ...(w.x || [])]) if (id && dane.dania[id]) out.push({ dzien: i, id });
+  });
+  return out;
+}
+
+/** Potrzebne ilości składników dla wybranych dań. */
+export function potrzeby(dane, dania, osoby, porcje) {
+  const q = {};
+  for (const { id } of dania) for (const [k, v] of Object.entries(dane.dania[id].skl)) q[k] = (q[k] || 0) + v * osoby * porcje;
+  return q;
+}
+
+/**
+ * Lista zakupów: [{k, nazwa, grupa, j, potrzeba, ilosc (tekst), zrodlo, koszt, bezPromo, dom}]
+ * Koszt bez promocji = to samo kupione w „dowolnym sklepie”.
+ */
+export function listaZakupow(dane, wybor, osoby, porcje) {
+  const q = potrzeby(dane, wybraneDania(dane, wybor), osoby, porcje);
+  const lista = [];
+  for (const [k, ile] of Object.entries(q)) {
+    const sk = dane.skladniki[k];
+    if (!sk) continue;
+    if (sk.dom || !sk.zr.length) {
+      lista.push({ k, nazwa: sk.nazwa, grupa: 'Masz w domu', j: sk.j, potrzeba: ile, ilosc: fmtIlosc(ile, sk.j), koszt: 0, bezPromo: 0, dom: true, img: sk.img });
+      continue;
+    }
+    const b = najtaniej(sk, ile);
+    const baza = sk.zr.filter(z => !z.promo);
+    const bezPromo = baza.length ? zrKoszt(baza[0], ile)[0] : b.koszt;
+    const nat = naturalna(sk.naturalne, ile);
+    const ilosc = b.n != null
+      ? (nat && b.z.opak >= 1000 && sk.j === 'g' ? nat : `${b.n} opak.${b.z.opak && sk.j !== 'szt' ? ` (${fmtIlosc(b.n * b.z.opak, sk.j)})` : ''}`)
+      : (nat || fmtIlosc(b.kupic, sk.j));
+    lista.push({ k, nazwa: sk.nazwa, grupa: sk.grupa, j: sk.j, potrzeba: ile, ilosc, zrodlo: b.z, koszt: b.koszt,
+                 bezPromo: Math.max(bezPromo, b.koszt), dom: false, img: sk.img });
+  }
+  return lista.sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+/** Cena dania, gdyby robić tylko to danie: całe opakowania, warzywa na wagę min. 500 g. */
+export function kosztDaniaOsobno(dane, id, osoby, porcje) {
+  let suma = 0, zuzyte = 0;
+  for (const [k, v] of Object.entries(dane.dania[id].skl)) {
+    const sk = dane.skladniki[k];
+    if (!sk || sk.dom || !sk.zr.length) continue;
+    const q = v * osoby * porcje;
+    suma += najtaniej(sk, q, sk.j === 'g' ? 500 : 0).koszt;
+    zuzyte += q * Math.min(...sk.zr.filter(z => (z.min || 1) === 1).map(z => z.cena / z.opak).concat([Infinity]));
+  }
+  return { suma, zuzyte: Number.isFinite(zuzyte) ? zuzyte : 0 };
+}
+
+/** Koszt napojów dodanych do listy. */
+export const kosztNapojow = napoje => Object.values(napoje || {}).reduce((a, n) => a + n.cena * (n.szt || 1), 0);

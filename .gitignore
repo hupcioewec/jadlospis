@@ -1,0 +1,14 @@
+# środowisko i pamięć podręczna
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# wyniki lokalne
+plan_*.txt
+*.log
+# paragony i prywatne pliki nie trafiają do repozytorium
+paragony/
+*.pdf
+jadlospis/dane/zdjecia/
+# zrzuty ekranu z testów (lokalnie)
+zrzuty/

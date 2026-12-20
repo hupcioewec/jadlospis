@@ -1,0 +1,6 @@
+# Generowanie obrazków AI lokalnie (CPU), osobno od głównej apki
+diffusers>=0.31
+transformers>=4.44
+accelerate>=0.33
+safetensors
+pillow

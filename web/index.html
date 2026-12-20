@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tydzień za 150</title>
+<meta name="description" content="Obiady bez mięsa na cały tydzień z promocji Netto i Biedronki, wspólna lista zakupów i paragony.">
+<meta name="theme-color" content="#D62828">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tydzień 150">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/ikona-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/ikona-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" class="app">
+  <main id="ekran" class="ekran" aria-live="polite"><p class="laduje">Wczytuję tydzień…</p></main>
+  <nav class="dol" aria-label="Główne">
+    <button data-tab="jadlospis" class="on"><span class="ik">🍽️</span><span>Jadłospis</span></button>
+    <button data-tab="zakupy"><span class="ik">🛒</span><span>Zakupy</span></button>
+    <button data-tab="napoje"><span class="ik">🥤</span><span>Napoje</span></button>
+    <button data-tab="przepisy"><span class="ik">📖</span><span>Przepisy</span></button>
+    <button data-tab="paragony"><span class="ik">🧾</span><span>Paragony</span></button>
+  </nav>
+</div>
+<div id="arkusz" class="arkusz" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

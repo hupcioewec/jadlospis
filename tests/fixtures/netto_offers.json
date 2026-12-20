@@ -1,0 +1,742 @@
+[
+ {
+  "heading": "Ziemniak jadalny",
+  "description": "PRODUKT POLSKI",
+  "pricing": {
+   "price": 1.29,
+   "pre_price": 1.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Woda mineralna Cisowianka",
+  "description": "SUPERCENA",
+  "pricing": {
+   "price": 1.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "l"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Fasola konserwowa w puszce Harvest Best",
+  "description": "> biała 400 g/240 g; 10,79/1 kg",
+  "pricing": {
+   "price": 2.59,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 400,
+    "to": 400
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Ser Mozzarella Fellino",
+  "description": "(różne rodzaje) 125 g",
+  "pricing": {
+   "price": 2.69,
+   "pre_price": 3.09,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 125,
+    "to": 125
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Karkówka po myśliwsku do pieczenia Skiba",
+  "description": "od 17.12 do 20.12.2026",
+  "pricing": {
+   "price": 2.79,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 100,
+    "to": 100
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Banan",
+  "description": "NIEDZIELA 20.12",
+  "pricing": {
+   "price": 2.99,
+   "pre_price": 6.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Jabłko",
+  "description": "(wybrane rodzaje)",
+  "pricing": {
+   "price": 2.99,
+   "pre_price": 5.19,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Makaron krajanka 5-jajeczny Tradycyjny Smak",
+  "description": "2+1 GRATIS",
+  "pricing": {
+   "price": 3.19,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 250,
+    "to": 250
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Cytryna",
+  "description": "siatka 500 g 6,98/1 kg",
+  "pricing": {
+   "price": 3.49,
+   "pre_price": 6.19,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 500,
+    "to": 500
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Mąka pszenna tortowa extra Basia",
+  "description": "1 kg",
+  "pricing": {
+   "price": 3.59,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Śmietanka 30% Łaciata**",
+  "description": "200 ml",
+  "pricing": {
+   "price": 3.79,
+   "pre_price": 4.39,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "ml"
+   },
+   "size": {
+    "from": 200,
+    "to": 200
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Kurczak gotowany Pekpol",
+  "description": "plastry 100 g",
+  "pricing": {
+   "price": 3.99,
+   "pre_price": 4.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 100,
+    "to": 100
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Bułka tarta wrocławska Mamut",
+  "description": "CENA ZA 1 SZT. PRZY ZAKUPIE 2 SZT.",
+  "pricing": {
+   "price": 4.19,
+   "pre_price": 4.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 450,
+    "to": 450
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Masło ekstra Polskie Mlekovita",
+  "description": "200 g",
+  "pricing": {
+   "price": 4.49,
+   "pre_price": 6.19,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 200,
+    "to": 200
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Boczek wędzony w kostce Mistrz Rohus",
+  "description": "125 g; 39,92/1 kg",
+  "pricing": {
+   "price": 4.99,
+   "pre_price": 5.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 125,
+    "to": 125
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Filet z łososia atlantyckiego XXL Connoisseur",
+  "description": "100 g 49,90/1 kg",
+  "pricing": {
+   "price": 4.99,
+   "pre_price": 6.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 100,
+    "to": 100
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Mleko kokosowe House of Asia",
+  "description": "400 ml; 12,48/1 l",
+  "pricing": {
+   "price": 4.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "ml"
+   },
+   "size": {
+    "from": 400,
+    "to": 400
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Makaron Goliard",
+  "description": "2+1 GRATIS",
+  "pricing": {
+   "price": 5.19,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 250,
+    "to": 250
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Ser sałatkowo-kanapkowy Favita Mlekovita",
+  "description": "(różne rodzaje) 270 g",
+  "pricing": {
+   "price": 5.49,
+   "pre_price": 6.45,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 270,
+    "to": 270
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Wędliny Stara Wędzarnia",
+  "description": "> szynka krucha > schab kruchy plastry 100 g",
+  "pricing": {
+   "price": 5.99,
+   "pre_price": 6.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 100,
+    "to": 100
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Ogórek gruntowy",
+  "description": "luz; 1 kg",
+  "pricing": {
+   "price": 6.99,
+   "pre_price": 10.19,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Cukinia",
+  "description": "luz; 1 kg",
+  "pricing": {
+   "price": 6.99,
+   "pre_price": 8.15,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Pomidor koktajlowy",
+  "description": "500 g, 1 opak.",
+  "pricing": {
+   "price": 6.99,
+   "pre_price": 16.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 500,
+    "to": 500
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Pieczarki Tradycyjny Smak",
+  "description": "> marynowane; 650 g/420 g",
+  "pricing": {
+   "price": 7.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 650,
+    "to": 650
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Serdelki z szynki Mistrz Rohus",
+  "description": "300 g 26,63/1 kg",
+  "pricing": {
+   "price": 7.99,
+   "pre_price": 8.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 300,
+    "to": 300
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Ser Liliput Miletto",
+  "description": "kawałek",
+  "pricing": {
+   "price": 8.99,
+   "pre_price": 10.15,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 350,
+    "to": 350
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Papryka słodka trzy kolory",
+  "description": "500 g, 1 opak.",
+  "pricing": {
+   "price": 9.99,
+   "pre_price": 12.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 500,
+    "to": 500
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Kiełbasa śląska z szynki Sokołów",
+  "description": "500 g 19,98/1 kg",
+  "pricing": {
+   "price": 9.99,
+   "pre_price": 12.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 500,
+    "to": 500
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Papryka słodka spiczasta",
+  "description": "luz; 1 kg",
+  "pricing": {
+   "price": 12.99,
+   "pre_price": 20.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Szynka wieprzowa Sztuka Mięsa Mega Paka",
+  "description": "18% TANIEJ",
+  "pricing": {
+   "price": 12.99,
+   "pre_price": 15.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Karkówka wieprzowa bez kości Sztuka Mięsa Mega Paka",
+  "description": "CZWARTEK–NIEDZIELA 17.12–20.12",
+  "pricing": {
+   "price": 14.99,
+   "pre_price": 19.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Mintaj filety bez skóry SuperFish",
+  "description": "800 g; 21,24/1 kg",
+  "pricing": {
+   "price": 16.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 800,
+    "to": 800
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Miód wielokwiatowy Huzar",
+  "description": "950 g",
+  "pricing": {
+   "price": 21.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 950,
+    "to": 950
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Filet z piersi indyka Sztuka Mięsa",
+  "description": "PRODUKT POLSKI",
+  "pricing": {
+   "price": 26.99,
+   "pre_price": 36.99,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "kg"
+   },
+   "size": {
+    "from": 1,
+    "to": 1
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Kapusta czerwona Tradycyjny Smak",
+  "description": "680 g/420 g",
+  "pricing": {
+   "price": 3.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 680,
+    "to": 680
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Karma mokra dla kotów i psów Pet Republic",
+  "description": "(różne rodzaje)",
+  "pricing": {
+   "price": 4.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "g"
+   },
+   "size": {
+    "from": 100,
+    "to": 100
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ },
+ {
+  "heading": "Piwo Żywiec",
+  "description": "1/2 LITRA PIWA",
+  "pricing": {
+   "price": 2.99,
+   "pre_price": null,
+   "currency": "PLN"
+  },
+  "quantity": {
+   "unit": {
+    "symbol": "ml"
+   },
+   "size": {
+    "from": 500,
+    "to": 500
+   }
+  },
+  "run_from": "2026-12-16T23:00:00+0000",
+  "run_till": "2026-12-23T22:59:59+0000"
+ }
+]
