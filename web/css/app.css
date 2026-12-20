@@ -234,7 +234,7 @@ b.plus{color:var(--ok)}b.minus{color:var(--zielony2)}
 .marka b{color:var(--tekst);font-weight:800}
 .btn.uwaga{color:var(--zielony2);border-color:var(--zielony)}
 /* oferty (napoje, zachcianki): mała ikona produktu */
-.oferta .ikp{width:56px;height:56px;border-radius:14px;flex:none;object-fit:cover;background:#fff;border:1px solid var(--linia)}
+.oferta .ikp{width:48px;height:48px;border-radius:12px;flex:none;object-fit:cover;background:#fff;border:1px solid var(--linia)}
 .oferta .ilosc{flex:none;display:flex;align-items:center;gap:6px}
 .hist-nap{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .hist-nap div{background:var(--tlo);border-radius:12px;padding:8px;text-align:center;font-size:12px;color:var(--szary)}
