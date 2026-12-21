@@ -1,5 +1,5 @@
 // Pula propozycji na tydzień i rozkładanie wybranych dań na dni.
-import { najtaniej, kosztDaniaOsobno } from './koszty.js';
+import { najtaniej, kosztDaniaOsobno, oszczednoscSpizarni } from './koszty.js';
 
 /** Jaka część kupowanych składników dania jest w promocji (0–1). */
 export function udzialPromo(D, id, osoby = 2, porcje = 1) {
@@ -8,11 +8,18 @@ export function udzialPromo(D, id, osoby = 2, porcje = 1) {
   return skl.filter(([k, v]) => najtaniej(D.skladniki[k], v * osoby * porcje)?.z.promo).length / skl.length;
 }
 
-/** ok. 20 drugich dań + 10 zup: ulubione, promocje, ocena, cena, różnorodność (białko). */
-export function ulozPule(D, osoby = 2, porcje = 1, ulubione = {}, ileObiadow = 20, ileZup = 10) {
+/** Premia za dania ze spiżarni: 6 zł oszczędności = +1 pkt (więcej niż ♥ ulubione), najwyżej +1,5. */
+export const premiaSpizarni = zl => Math.min(1.5, zl / 6);
+
+/** ok. 20 drugich dań + 10 zup: ulubione, promocje, ocena, cena, spiżarnia, różnorodność (białko).
+ *  spiz = { składnik: ilość } – co macie w domu (bez przypraw i oleju); obniża cenę i daje premię. */
+export function ulozPule(D, osoby = 2, porcje = 1, ulubione = {}, ileObiadow = 20, ileZup = 10, spiz = {}) {
   const wybierz = (ids, ile) => {
-    const ocen = Object.fromEntries(ids.map(id => [id,
-      D.dania[id].ocena + (ulubione[id] ? 0.8 : 0) + udzialPromo(D, id, osoby, porcje) - kosztDaniaOsobno(D, id, osoby, porcje).suma / 40]));
+    const ocen = Object.fromEntries(ids.map(id => {
+      const zSpiz = oszczednoscSpizarni(D, id, osoby, porcje, spiz);
+      return [id, D.dania[id].ocena + (ulubione[id] ? 0.8 : 0) + udzialPromo(D, id, osoby, porcje)
+        - Math.max(0, kosztDaniaOsobno(D, id, osoby, porcje).suma - zSpiz) / 40 + premiaSpizarni(zSpiz)];
+    }));
     const out = [], ileB = {};
     const reszta = new Set(ids);
     while (out.length < ile && reszta.size) {

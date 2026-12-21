@@ -47,7 +47,7 @@ function pula() {
   const p = tyg().pula;
   if (p?.obiady?.length) return p;
   const u = ust();
-  return ulozPule(D, u.osoby, u.porcje, S.ulubione || {});
+  return ulozPule(D, u.osoby, u.porcje, S.ulubione || {}, 20, 10, spizDoPuli());
 }
 const ustawWybor = (i, pole, wart) => store.ustaw(P(`wybor/${i}/${pole}`), wart);
 const zakupy = (w = wybor()) => { const u = ust(); return listaZakupow(D, w, u.osoby, u.porcje, tyg().mam || {}, zapas()); };
@@ -171,9 +171,11 @@ function zuzyjZeSpizarni(id) {
   if (wPlanie) store.ustaw(P(`ugot/${id}`), Date.now());
   return out;
 }
+/** Spiżarnia do układania propozycji: tylko produkty z ilością, bez przypraw i oleju (są prawie w każdym daniu). */
+const spizDoPuli = () => Object.fromEntries(Object.entries(SPIZ()).filter(([k, v]) => typeof v === 'number' && v > 0 && !BEZ_ILOSCI.has(k)).sort());
 const uzywaSpizarni = id => Object.keys(D.dania[id].skl).some(k => typeof SPIZ()[k] === 'number' && SPIZ()[k] > 0 && !BEZ_ILOSCI.has(k));
 /** Ile złotych mniej na danie dzięki spiżarni (bez przypraw i oleju, które ma prawie każdy). */
-const oszczSpiz = id => { const u = ust(), s = Object.fromEntries(Object.entries(SPIZ()).filter(([k, v]) => typeof v === 'number' && !BEZ_ILOSCI.has(k))); return oszczednoscSpizarni(D, id, u.osoby, u.porcje, s); };
+const oszczSpiz = id => { const u = ust(); return oszczednoscSpizarni(D, id, u.osoby, u.porcje, spizDoPuli()); };
 /** „Z tego, co mam”: spiżarnia pokrywa co najmniej 1/5 ceny dania. */
 const zTegoCoMam = id => { const u = ust(), x = oszczSpiz(id); return x >= 1 && x >= 0.2 * kosztDaniaOsobno(D, id, u.osoby, u.porcje).suma; };
 
@@ -389,8 +391,8 @@ const FILTRY_WYB = [['ulub', '♥ Ulubione'], ['szybkie', '⏱ do 30 min'], ['ta
 const normTxt = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 let rankingCache = null;
 function ranking() {   // wszystkie dania w kolejności jak pula propozycji (ulubione, promocje, ocena, różnorodność)
-  const u = ust(), klucz = JSON.stringify([D.start, u.osoby, u.porcje, Object.keys(S.ulubione || {}).sort(), sklepyWl()]);
-  if (rankingCache?.klucz !== klucz) rankingCache = { klucz, ...ulozPule(D, u.osoby, u.porcje, S.ulubione || {}, 999, 999) };
+  const u = ust(), klucz = JSON.stringify([D.start, u.osoby, u.porcje, Object.keys(S.ulubione || {}).sort(), sklepyWl(), spizDoPuli()]);
+  if (rankingCache?.klucz !== klucz) rankingCache = { klucz, ...ulozPule(D, u.osoby, u.porcje, S.ulubione || {}, 999, 999, spizDoPuli()) };
   return rankingCache;
 }
 function pasujeWyb(id) {
@@ -447,7 +449,10 @@ function maPromo(id) {
 function zacznijWybor(bezRozliczenia = false) {
   if (!bezRozliczenia && zaplanowany() && !SK().rozliczone?.[D0.start] && !wybieranie) { arkuszRozliczenia(D0.start, 'wybor'); return; }
   const u = ust();
-  if (!tyg().pula?.obiady?.length) store.ustaw(P('pula'), ulozPule(D, u.osoby, u.porcje, S.ulubione || {}));
+  // pulę układamy od nowa, gdy jej nie ma albo zmieniła się spiżarnia (zaznaczone dania zostają, widać je zawsze)
+  const kluczSpiz = JSON.stringify(spizDoPuli());
+  if (!tyg().pula?.obiady?.length || (tyg().pula.spiz ?? '{}') !== kluczSpiz)
+    store.ustaw(P('pula'), { ...ulozPule(D, u.osoby, u.porcje, S.ulubione || {}, 20, 10, spizDoPuli()), spiz: kluczSpiz });
   wybieranie = true; tab = 'jadlospis'; render(); scrollTo(0, 0);
 }
 function rozlozTydzien() {

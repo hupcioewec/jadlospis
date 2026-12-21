@@ -24,6 +24,10 @@ const pula = ulozPule(D, 2, 1, {});
 const nZup = Object.values(D.dania).filter(r => r.typ === 'zupa').length;
 eq('pula: 20 drugich dań, do 10 zup, bez powtórek', [pula.obiady.length, pula.zupy.length, new Set(pula.obiady).size], [20, Math.min(10, nZup), 20]);
 const ul = Object.keys(D.dania).filter(id => D.dania[id].typ === 'obiad' && !pula.obiady.includes(id))[0];
+{ const poza = Object.keys(D.dania).filter(id => D.dania[id].typ === 'obiad' && !pula.obiady.includes(id));
+  const id = poza.find(i => Object.keys(D.dania[i].skl).some(k => !['olej','przyprawy','sol'].includes(k) && D.skladniki[k]?.zr.length));
+  const spiz = Object.fromEntries(Object.entries(D.dania[id].skl).map(([k, v]) => [k, v * 2]));
+  eq('spiżarnia: danie ze składników z zapasu trafia do puli', ulozPule(D, 2, 1, {}, 20, 10, spiz).obiady.includes(id), true); }
 eq('ulubione trafia do puli', ul ? ulozPule(D, 2, 1, { [ul]: true }).obiady.includes(ul) : true, true);
 const siedem = pula.obiady.slice(0, 7), plan = rozloz(D, siedem, pula.zupy.slice(0, 2));
 eq('rozkład: każde danie dokładnie raz', plan.map(x => x.o).sort(), siedem.slice().sort());
