@@ -400,3 +400,9 @@ body.gotuje{overflow:hidden}
 .nasz img.ikp,.nasz .zast.ikp{width:44px;height:44px;object-fit:contain;mix-blend-mode:multiply;font-size:30px}
 .nasz span{font-size:12.5px;font-weight:700;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .nasz small{font-size:10.5px;color:var(--ok);font-weight:700;text-align:center}
+/* okno przy pisaniu: zakotwiczone u góry, wysokość = widoczna część ekranu nad klawiaturą */
+.arkusz.u-gory{align-items:flex-start;top:var(--vvtop,0);bottom:auto;height:var(--vvh,100dvh)}
+.arkusz.u-gory .panel{max-height:calc(var(--vvh,100dvh) - 6px);border-radius:0 0 26px 26px;animation:none;padding-bottom:16px}
+.arkusz.u-gory .zamknij{top:10px}
+.arkusz.u-gory .wn>h2:first-child{margin-top:12px}
+.arkusz.u-gory .pole-szukaj[data-spizszukaj]{position:sticky;top:0;z-index:3;box-shadow:0 6px 10px -6px rgba(0,0,0,.15)}

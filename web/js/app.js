@@ -272,7 +272,8 @@ function listaDoDodania(q = '') {
   return (!wl.length && !reszta ? '<p class="drobne">Nie ma tego na liście składników ani w waszych produktach.</p>' : '') + wl.join('') + reszta + wlasny;
 }
 function listaPodstawowa(s, pas, n, q, pomin = new Set()) {
-  const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && pas(sk.nazwa)).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
+  const od = nz => n && !normTxt(nz).split(/[^a-z0-9]+/).some(w => w.startsWith(n)) ? 1 : 0;   // najpierw słowa zaczynające się od wpisanego
+  const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && pas(sk.nazwa)).sort((a, b) => od(a[1].nazwa) - od(b[1].nazwa) || a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
     .map(([k, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>${esc(sk.nazwa)}</span><b>+</b></button>`);
   const nap = RODZAJE_NAPOJOW.map(([id, nz, , ik]) => ['w_n_' + id, nz, `img/produkty/napoj_${ik}.webp`]).filter(([k]) => !pomin.has(k))
     .filter(([k, nz]) => pas(nz) || (n && ('napoje'.includes(n) || n.startsWith('napoj'))) || (n.length >= 3 && rodzajNapoju(q)?.id === k.slice(4)))
@@ -1004,8 +1005,31 @@ function arkuszWybierzNa(pole) {
   </div></div>`);
 }
 
-function pokazArkusz(html) { const a = $('#arkusz'); a.innerHTML = html; a.hidden = false; a.querySelector('.zamknij')?.focus({ preventScroll: true }); zaladujPliki(a); }
-function zamknijArkusz() { const a = $('#arkusz'); a.hidden = true; a.innerHTML = ''; }
+function pokazArkusz(html) {
+  const a = $('#arkusz'); a.innerHTML = html; a.hidden = false;
+  a.classList.toggle('u-gory', !!a.querySelector('[data-spizszukaj]'));   // okno z wyszukiwarką: od góry, wyniki nad klawiaturą
+  dopasujDoKlawiatury();
+  a.querySelector('.zamknij')?.focus({ preventScroll: true }); zaladujPliki(a);
+}
+function zamknijArkusz() { const a = $('#arkusz'); a.hidden = true; a.innerHTML = ''; a.classList.remove('u-gory'); a.style.removeProperty('--vvh'); a.style.removeProperty('--vvtop'); }
+// ---------- klawiatura na telefonie: okno przy polu tekstowym przenosimy do góry i mieścimy nad klawiaturą ----------
+const POLE_TEKSTOWE = 'input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=date]), textarea';
+function dopasujDoKlawiatury() {
+  const a = $('#arkusz'), vv = window.visualViewport; if (!a || a.hidden || !vv) return;
+  a.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+  a.style.setProperty('--vvtop', `${Math.round(vv.offsetTop)}px`);
+}
+document.addEventListener('focusin', e => {
+  const a = $('#arkusz'); if (a.hidden || !a.contains(e.target) || !e.target.matches(POLE_TEKSTOWE)) return;
+  a.classList.add('u-gory'); dopasujDoKlawiatury();
+  setTimeout(() => e.target.scrollIntoView({ block: 'nearest' }), 250);
+});
+window.visualViewport?.addEventListener('resize', dopasujDoKlawiatury);
+window.visualViewport?.addEventListener('scroll', dopasujDoKlawiatury);
+// stuknięcie w wynik nie zabiera fokusu z pola, więc klawiatura zostaje i nic nie skacze pod palcem
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#arkusz .wiersz-skl, #arkusz .nasz, #arkusz [data-spizzm], #arkusz [data-npoj]') && document.activeElement?.matches?.(POLE_TEKSTOWE)) e.preventDefault();
+});
 const odswiezArkusz = () => { const p = $('#arkusz .panel'); if (p && p.getAttribute('aria-label') === 'Ustawienia') { const y = $('#arkusz .panel').scrollTop; pokazArkusz(renderUstawienia()); $('#arkusz .panel').scrollTop = y; } };
 
 function render() {
