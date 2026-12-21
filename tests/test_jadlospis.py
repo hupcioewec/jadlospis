@@ -217,5 +217,7 @@ def test_dane_apki_kompletne():
     d = json.loads((root / "web" / "dane" / "tydzien.json").read_text(encoding="utf-8"))
     assert sum(1 for v in d["dania"].values() if v["typ"] == "obiad") >= 80
     assert sum(1 for v in d["dania"].values() if v["typ"] == "zupa") >= 20
+    braki = [v["img"] for v in list(d["dania"].values()) + list(d["skladniki"].values()) if not (root / "web" / v["img"]).exists()]
+    assert not braki, braki
     miesne = {"piers_kurczaka", "udka_kurczaka", "mielone", "karkowka", "schab", "boczek", "kielbasa", "parowki", "szynka", "losos", "ryba_biala", "tunczyk"}
     assert not [k for k, v in d["dania"].items() if set(v["skl"]) & miesne]
