@@ -1,6 +1,6 @@
 // Service worker: apka działa offline. Wersję podbija skrypt aktualizuj.bat (nowe dane tygodnia).
-const WERSJA = 't150-v18';
-const SKORUPA = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/koszty.js', 'js/paragon.js', 'js/plan.js', 'js/ocr.js', 'js/skarbonka.js', 'js/obrazy.js', 'js/gotowanie.js',
+const WERSJA = 't150-v19';
+const SKORUPA = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/koszty.js', 'js/paragon.js', 'js/plan.js', 'js/ocr.js', 'js/skarbonka.js', 'js/obrazy.js', 'js/gotowanie.js', 'js/spizarnia.js',
   'manifest.webmanifest', 'dane/tydzien.json', 'firebase-config.json', 'img/ikona-192.png', 'img/ikona-512.png', 'img/logo.svg', 'favicon.svg'];
 
 self.addEventListener('install', e => {

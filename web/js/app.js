@@ -1,5 +1,6 @@
 import { Store, bezpiecznyKlucz } from './store.js';
 import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej, BEZ_ILOSCI, cenaJedn, oszczednoscSpizarni } from './koszty.js';
+import { zgadnijWlasny } from './spizarnia.js';
 import { czasyKroku, fmtCzas, minutniki, dodajMinutnik, usunMinutnik, ustawPowiadamianie, nieGasEkranu } from './gotowanie.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
@@ -92,58 +93,111 @@ function przelaczMam(k) {
 }
 const POLKI = [['lodowka', '🧊 Lodówka'], ['warzywa', '🥕 Warzywa i owoce'], ['suche', '🌾 Suche i sypkie'], ['przyprawy', '🧂 Przyprawy, oleje, dodatki']];
 function polkaDla(k) {
+  if (k.startsWith('w_')) return S.wlasne?.[k]?.polka || 'suche';
   const g = D.skladniki[k]?.grupa;
   if (BEZ_ILOSCI.has(k)) return 'przyprawy';
   if (g === 'Owoce i warzywa') return 'warzywa';
   if (g === 'Nabiał i jajka' || g === 'Mrożonki') return 'lodowka';
   return 'suche';
 }
+/** Produkt spiżarni: składnik z listy albo własny (klucz „w_…”). */
+function prod(k) {
+  if (k.startsWith('w_')) { const w = S.wlasne?.[k]; return w ? { nazwa: w.nazwa, j: w.j || null, emoji: w.emoji || '🫙', wlasny: true, zr: [] } : null; }
+  const sk = D.skladniki[k]; return sk ? { ...sk, wlasny: false } : null;
+}
+const ikonaProd = (p, emo = '🥫') => p.img ? img(p.img, p.nazwa, 'ikp', emo) : `<div class="zast ikp emo" aria-hidden="true">${esc(p.emoji || emo)}</div>`;
+const bezIlosci = k => k.startsWith('w_') ? !S.wlasne?.[k]?.j : BEZ_ILOSCI.has(k);
 function iloscSpiz(k, v) {
-  const sk = D.skladniki[k];
-  if (v === true || !sk) return 'jest';
+  const sk = prod(k);
+  if (v === true || !sk || !sk.j) return 'jest';
   if (sk.j === 'g' && sk.naturalne && v >= sk.naturalne[0] * 0.75 && sk.naturalne[0] >= 30) return naturalna(sk.naturalne, v);
   return fmtIlosc(v, sk.j);
 }
 const krotkaNazwa = n => n.replace(/ (naturaln[ay]|konserwow[ay]|rzepakowy|pszenna|biały|biała|świeży|świeże)\b.*$/i, '').replace(/,.*$/, '');
 function renderSpizarnia() {
-  const s = SPIZ(), wpisy = Object.entries(s).filter(([k, v]) => D.skladniki[k] && v);
+  const s = SPIZ(), wpisy = Object.entries(s).filter(([k, v]) => prod(k) && v);
   const wartosc = wpisy.reduce((a, [k, v]) => a + (v === true ? 0 : v * (Number.isFinite(cenaJedn(D.skladniki[k])) ? cenaJedn(D.skladniki[k]) : 0)), 0);
   const polki = POLKI.map(([id, tytul]) => {
-    const tu = wpisy.filter(([k]) => polkaDla(k) === id).sort((a, b) => D.skladniki[a[0]].nazwa.localeCompare(D.skladniki[b[0]].nazwa, 'pl'));
+    const tu = wpisy.filter(([k]) => polkaDla(k) === id).sort((a, b) => prod(a[0]).nazwa.localeCompare(prod(b[0]).nazwa, 'pl'));
     return `<section class="polka polka-${id}" aria-label="${esc(tytul)}"><h2 class="tabliczka">${tytul}</h2>
-      <div class="deski">${tu.map(([k, v]) => { const sk = D.skladniki[k]; return `<button class="sloik" data-spiz="${esc(k)}" aria-label="${esc(sk.nazwa)}: ${esc(iloscSpiz(k, v))}">
-        ${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span class="metka">${esc(krotkaNazwa(sk.nazwa))}<b>${esc(iloscSpiz(k, v))}</b></span></button>`; }).join('')
+      <div class="deski">${tu.map(([k, v]) => { const sk = prod(k); return `<button class="sloik" data-spiz="${esc(k)}" aria-label="${esc(sk.nazwa)}: ${esc(iloscSpiz(k, v))}">
+        ${ikonaProd(sk)}<span class="metka">${esc(krotkaNazwa(sk.nazwa))}<b>${esc(iloscSpiz(k, v))}</b></span></button>`; }).join('')
         || '<p class="pusta-polka">Pusto na tej półce</p>'}</div></section>`;
   }).join('');
   return `<header class="gora"><div><h1>Spiżarnia</h1><p>Co macie w domu. Apka nie każe tego kupować i liczy budżet bez tego.</p></div>
     <button class="ikbtn" data-spizdodaj aria-label="Dodaj produkt do spiżarni">＋</button></header>
-  ${wpisy.length ? `<p class="drobne spiz-wartosc">${wpisy.length} ${wpisy.length === 1 ? 'produkt' : wpisy.length < 5 ? 'produkty' : 'produktów'}${wartosc >= 1 ? ` · zapasy warte ok. ${zl(wartosc)}` : ''}</p>` : ''}
+  ${wpisy.length ? `<p class="drobne spiz-wartosc">${wpisy.length} ${wpisy.length === 1 ? 'produkt' : wpisy.length % 10 >= 2 && wpisy.length % 10 <= 4 && !(wpisy.length % 100 >= 12 && wpisy.length % 100 <= 14) ? 'produkty' : 'produktów'}${wartosc >= 1 ? ` · zapasy warte ok. ${zl(wartosc)}` : ''}</p>` : ''}
   <div class="regal">${polki}</div>
   <button class="btn glowny" data-spizdodaj style="width:100%;margin-top:16px">+ Dodaj produkt</button>
-  <p class="drobne" style="margin-top:12px">Kupione na liście zakupów i z paragonu trafiają tu same, 🏠 na liście też. Po ugotowaniu dania w trybie gotowania zużyte ilości znikają z półek.</p>`;
+  <p class="drobne" style="margin-top:12px">Kupione na liście zakupów i z paragonu trafiają tu same, 🏠 na liście też. Po ugotowaniu dania w trybie gotowania zużyte ilości znikają z półek. Możesz też dodać własny produkt spoza listy.</p>`;
 }
 function arkuszSpiz(k) {
-  const sk = D.skladniki[k], v = SPIZ()[k]; if (!sk) return;
-  const bez = BEZ_ILOSCI.has(k), j = sk.j === 'szt' ? 'szt.' : sk.j;
+  const sk = prod(k), v = SPIZ()[k]; if (!sk) return;
+  const bez = bezIlosci(k), j = sk.j === 'szt' ? 'szt.' : sk.j;
   const krok = sk.j === 'szt' ? 1 : sk.naturalne?.[0] >= 30 ? sk.naturalne[0] : sk.j === 'ml' ? 250 : 100;
-  const opak = sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : krok;
+  const opak = sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : 0;
   pokazArkusz(`<div class="panel" role="dialog" aria-label="Spiżarnia: ${esc(sk.nazwa)}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn spiz-ark">
-    <div class="spiz-gl">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<div><h2>${esc(sk.nazwa)}</h2><p class="drobne">${esc(POLKI.find(p => p[0] === polkaDla(k))[1])}</p></div></div>
-    ${bez ? `<p>Ten produkt starcza na długo, więc liczymy tylko: <b>${v ? 'jest w domu ✓' : 'nie ma'}</b>.</p>
+    <div class="spiz-gl">${ikonaProd(sk)}<div><h2>${esc(sk.nazwa)}</h2><p class="drobne">${esc(POLKI.find(p => p[0] === polkaDla(k))[1])}${sk.wlasny ? ' · własny produkt' : ''}</p></div></div>
+    ${bez ? `<p>${sk.wlasny ? 'Bez ilości, liczymy tylko' : 'Ten produkt starcza na długo, więc liczymy tylko'}: <b>${v ? 'jest w domu ✓' : 'nie ma'}</b>.</p>
       <div class="przyciski">${v ? '' : `<button class="btn glowny" data-spizustaw="${esc(k)}" data-wart="true">Mam w domu</button>`}</div>`
     : `<label class="drobne" for="spizq">Ile macie (${esc(j)})</label>
       <div class="spiz-il"><button class="btn" data-spizzm="${-krok}" aria-label="Mniej o ${krok}">−${krok}</button>
         <input id="spizq" type="number" inputmode="decimal" min="0" step="any" data-spizq value="${typeof v === 'number' ? zaokr(v) : ''}">
         <button class="btn" data-spizzm="${krok}" aria-label="Więcej o ${krok}">+${krok}</button></div>
-      <div class="przyciski"><button class="btn" data-spizzm="${opak}">+ całe opakowanie (${esc(fmtIlosc(opak, sk.j))})</button></div>
+      ${opak ? `<div class="przyciski"><button class="btn" data-spizzm="${opak}">+ całe opakowanie (${esc(fmtIlosc(opak, sk.j))})</button></div>` : ''}
       <div class="przyciski"><button class="btn glowny" data-spizzapisz="${esc(k)}">Zapisz</button></div>`}
     ${v ? `<div class="przyciski"><button class="btn uwaga" data-spizustaw="${esc(k)}" data-wart="null">🗑️ Usuń ze spiżarni</button></div>` : ''}
+    ${sk.wlasny ? `<div class="przyciski"><button class="btn" data-wlasnyedytuj="${esc(k)}">✏️ Zmień nazwę, półkę lub ikonkę</button></div>` : ''}
   </div></div>`);
 }
 function listaDoDodania(q = '') {
   const s = SPIZ(), n = normTxt(q.trim());
-  const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && (!n || normTxt(sk.nazwa).includes(n))).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'));
-  return l.map(([k, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>${esc(sk.nazwa)}</span><b>+</b></button>`).join('') || '<p class="puste">Nic nie znaleziono.</p>';
+  const pas = nazwa => !n || normTxt(nazwa).includes(n);
+  const wl = Object.entries(S.wlasne || {}).filter(([k, w]) => !s[k] && pas(w.nazwa)).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
+    .map(([k, w]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${ikonaProd(prod(k))}<span>${esc(w.nazwa)} <small class="drobne">własny</small></span><b>+</b></button>`);
+  const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && pas(sk.nazwa)).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
+    .map(([k, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>${esc(sk.nazwa)}</span><b>+</b></button>`);
+  const wlasny = `<button class="wiersz-skl wlasny" data-wlasnynowy="${esc(q.trim())}"><div class="zast ikp emo" aria-hidden="true">➕</div><span>${q.trim() ? `Dodaj własny: „${esc(q.trim())}”` : 'Dodaj własny produkt spoza listy'}</span><b>›</b></button>`;
+  return (n && !wl.length && !l.length ? '<p class="drobne">Nie ma tego na liście składników.</p>' : '') + [...wl, ...l].join('') + wlasny;
+}
+const EMOJI_WL = ['🫙', '🥫', '📦', '🧀', '🥛', '🍎', '🥕', '🥬', '🍞', '🍝', '🌾', '🧂', '🫒', '🍯', '🍫', '🍪', '🥜', '🧈', '🍅', '🥚'];
+function arkuszWlasny(k, nazwa = '') {
+  const w = k ? S.wlasne?.[k] : null, z = zgadnijWlasny(nazwa);
+  const st = w ? { nazwa: w.nazwa, polka: w.polka, emoji: w.emoji, j: w.j || '' } : { nazwa, polka: z.polka, emoji: z.emoji, j: 'szt' };
+  const v = k ? SPIZ()[k] : null, n = normTxt(st.nazwa);
+  const pasuje = n.length >= 3 ? Object.entries(D.skladniki).filter(([, sk]) => normTxt(sk.nazwa).includes(n) || n.includes(normTxt(krotkaNazwa(sk.nazwa)))).slice(0, 3) : [];
+  const jedn = [['szt', 'szt.'], ['g', 'g'], ['kg', 'kg'], ['ml', 'ml'], ['l', 'l'], ['', 'jest / nie ma']];
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Własny produkt"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn wlasny-form">
+    <h2>${w ? 'Własny produkt' : 'Dodaj własny produkt'}</h2>
+    ${!w && pasuje.length ? `<div class="kontrola">Jest podobny składnik na liście. Jeśli to on, lepiej użyć go: wtedy liczy się w cenach dań i liście zakupów.
+      <div class="lista-skl" style="margin-top:8px">${pasuje.map(([kk, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(kk)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>Użyj: ${esc(sk.nazwa)}</span><b>+</b></button>`).join('')}</div></div>` : ''}
+    <label class="drobne" for="wl-nazwa">Nazwa</label>
+    <input id="wl-nazwa" class="pole-szukaj" data-wlnazwa value="${esc(st.nazwa)}" maxlength="40" placeholder="np. Hummus, Pesto czerwone, Mus jabłkowy">
+    ${k ? '' : `<label class="drobne" for="wl-il">Ile macie</label>
+    <div class="spiz-il"><input id="wl-il" type="number" inputmode="decimal" min="0" step="any" data-wlilosc value="1">
+      <select data-wljedn aria-label="Jednostka" class="pole-jedn">${jedn.map(([x, tx]) => `<option value="${x}"${x === st.j ? ' selected' : ''}>${tx}</option>`).join('')}</select></div>`}
+    <label class="drobne">Półka</label>
+    <div class="chipsy zawijaj" role="radiogroup">${POLKI.map(([id, tx]) => `<button class="chip${st.polka === id ? ' on' : ''}" data-wlpolka="${id}" aria-pressed="${st.polka === id}">${tx}</button>`).join('')}</div>
+    <label class="drobne">Ikonka</label>
+    <div class="emoji-wyb">${EMOJI_WL.map(e => `<button class="${e === st.emoji ? 'on' : ''}" data-wlemoji="${e}" aria-label="Ikonka ${e}">${e}</button>`).join('')}</div>
+    <div class="przyciski"><button class="btn glowny" data-wlzapisz="${esc(k || '')}">${w ? 'Zapisz' : 'Postaw na półce'}</button></div>
+    ${w ? `<div class="przyciski"><button class="btn uwaga" data-wlusun="${esc(k)}">🗑️ Usuń ten produkt całkiem</button></div>` : ''}
+  </div></div>`);
+  if (!w) setTimeout(() => { const i = $('[data-wlnazwa]'); if (i && !i.value) i.focus(); }, 50);
+}
+function zapiszWlasny(k) {
+  const nazwa = ($('[data-wlnazwa]').value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!nazwa) { toast('Wpisz nazwę produktu'); $('[data-wlnazwa]').focus(); return; }
+  const polka = $('[data-wlpolka].on')?.dataset.wlpolka || 'suche', emoji = $('[data-wlemoji].on')?.dataset.wlemoji || '🫙';
+  if (k) { store.ustaw(`wlasne/${k}`, { ...S.wlasne[k], nazwa, polka, emoji }); arkuszSpiz(k); return; }
+  // ten sam własny produkt już był: nie dublujemy
+  const juz = Object.entries(S.wlasne || {}).find(([, w]) => normTxt(w.nazwa) === normTxt(nazwa));
+  const jd = $('[data-wljedn]').value, il = parseFloat(($('[data-wlilosc]').value || '').replace(',', '.')) || 0;
+  const j = { szt: 'szt', g: 'g', kg: 'g', ml: 'ml', l: 'ml' }[jd] || null, mn = jd === 'kg' || jd === 'l' ? 1000 : 1;
+  const nk = juz?.[0] || `w_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  store.ustaw(`wlasne/${nk}`, { nazwa, polka, emoji, j, dodano: Date.now() });
+  store.ustaw(`spizarnia/${nk}`, j ? (il > 0 ? zaokr(il * mn) : null) || true : true);
+  zamknijArkusz(); toast(`${nazwa}: na półce`);
 }
 function arkuszDodajSpiz() {
   pokazArkusz(`<div class="panel" role="dialog" aria-label="Dodaj do spiżarni"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
@@ -153,6 +207,7 @@ function arkuszDodajSpiz() {
   setTimeout(() => $('[data-spizszukaj]')?.focus(), 50);
 }
 function domyslnaIlosc(k) {
+  if (k.startsWith('w_')) return S.wlasne?.[k]?.j ? (S.wlasne[k].j === 'szt' ? 1 : 500) : true;
   const sk = D.skladniki[k];
   if (BEZ_ILOSCI.has(k)) return true;
   return sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : (sk.naturalne?.[0] || (sk.j === 'szt' ? 1 : 500));
@@ -710,7 +765,7 @@ function renderUstawienia() {
 }
 
 // czyszczenie danych: tydzień albo wszystko (członkowie, ustawienia i kod zaproszenia zostają)
-const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki', 'spizarnia', 'oceny'];
+const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki', 'spizarnia', 'oceny', 'wlasne'];
 function wyczysc(co) {
   if (co === 'tydzien') store.ustaw(`tyg/${D0.start}`, null);
   else for (const k of CZYSC_WSZYSTKO) store.ustaw(k, null);
@@ -1032,7 +1087,13 @@ document.addEventListener('click', async e => {
   if (d.mam) { przelaczMam(d.mam); return; }
   if (d.spiz) { arkuszSpiz(d.spiz); return; }
   if ('spizdodaj' in d) { arkuszDodajSpiz(); return; }
-  if (d.spiznowy) { const v = domyslnaIlosc(d.spiznowy); store.ustaw(`spizarnia/${d.spiznowy}`, v); toast(`${D.skladniki[d.spiznowy].nazwa}: na półce`); arkuszSpiz(d.spiznowy); return; }
+  if (d.spiznowy) { const v = domyslnaIlosc(d.spiznowy); store.ustaw(`spizarnia/${d.spiznowy}`, v); toast(`${prod(d.spiznowy).nazwa}: na półce`); arkuszSpiz(d.spiznowy); return; }
+  if ('wlasnynowy' in d) { arkuszWlasny(null, d.wlasnynowy); return; }
+  if (d.wlasnyedytuj) { arkuszWlasny(d.wlasnyedytuj); return; }
+  if (d.wlpolka) { t.parentElement.querySelectorAll('[data-wlpolka]').forEach(b => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); return; }
+  if (d.wlemoji) { t.parentElement.querySelectorAll('[data-wlemoji]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if ('wlzapisz' in d) { zapiszWlasny(d.wlzapisz); return; }
+  if (d.wlusun) { if (confirm(`Usunąć „${S.wlasne?.[d.wlusun]?.nazwa}” ze spiżarni i z podpowiedzi?`)) { store.ustaw(`spizarnia/${d.wlusun}`, null); store.ustaw(`wlasne/${d.wlusun}`, null); zamknijArkusz(); } return; }
   if (d.spizzm) { const i = $('[data-spizq]'); i.value = zaokr(Math.max(0, (parseFloat(i.value) || 0) + +d.spizzm)); return; }
   if (d.spizzapisz) { const v = parseFloat(($('[data-spizq]').value || '').replace(',', '.')) || 0; store.ustaw(`spizarnia/${d.spizzapisz}`, v > 0 ? zaokr(v) : null); zamknijArkusz(); return; }
   if (d.spizustaw) { store.ustaw(`spizarnia/${d.spizustaw}`, d.wart === 'true' ? true : null); zamknijArkusz(); return; }

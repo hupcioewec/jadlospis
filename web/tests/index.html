@@ -4,6 +4,7 @@
 import { parsuj } from '../js/paragon.js';
 import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
 import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
+import { zgadnijWlasny } from '../js/spizarnia.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -54,6 +55,7 @@ eq('rozkład 3 krótkich dań: puste dni na końcu', rozloz(D, Object.keys(D.dan
   const id = pula.obiady[0], k1 = Object.keys(D.dania[id].skl).find(k => D.skladniki[k]?.zr.length);
   eq('spiżarnia: oszczędność przy daniu > 0', oszczednoscSpizarni(D, id, 2, 1, { [k1]: 10000 }) > 0, true);
   eq('spiżarnia: pusta = 0 zł', oszczednoscSpizarni(D, id, 2, 1, {}), 0); }
+eq('własny produkt: półka i ikonka z nazwy', ['Hummus klasyczny', 'Jogurt grecki', 'Miód lipowy', 'Jabłka'].map(n => Object.values(zgadnijWlasny(n)).join(' ')), ['suche 🫙', 'lodowka 🥛', 'przyprawy 🍯', 'warzywa 🍎']);
 // tryb gotowania: minutniki z tekstu kroku
 eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
 eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);

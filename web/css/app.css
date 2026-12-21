@@ -349,3 +349,18 @@ body.gotuje{overflow:hidden}
 .g-foto{display:block;margin:6px auto 10px;max-width:320px;background:#fff;border:2px solid var(--zielony);color:var(--zielony2)}
 .g-wejdz{display:block;width:100%;margin:12px 0 4px;font-size:16px}
 .gotuj[hidden]{display:none}
+/* własne produkty w spiżarni */
+.zast.ikp.emo{display:grid;place-items:center;font-size:32px;background:none;text-shadow:0 2px 3px rgba(80,40,10,.2)}
+.sloik .zast.ikp.emo{width:54px;height:54px;font-size:38px}
+.wiersz-skl.wlasny{background:#fff;border:1.5px dashed var(--zielony)}
+.wlasny-form .spiz-il input{font-size:20px}
+.pole-jedn{border:1.5px solid var(--linia);border-radius:14px;padding:12px 10px;font-size:16px;background:#fff}
+.chipsy.zawijaj{flex-wrap:wrap;overflow:visible;margin:4px 0 12px}
+.emoji-wyb{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin:4px 0 10px}
+.emoji-wyb button{height:44px;border-radius:12px;border:1.5px solid var(--linia);background:#fff;font-size:24px}
+.emoji-wyb button.on{border-color:var(--zielony);background:var(--pom)}
+.wlasny-form .kontrola{margin-bottom:12px}
+/* metki na dwie linijki, żeby było widać pełne nazwy */
+.deski{grid-auto-rows:130px;background:repeating-linear-gradient(to bottom,transparent 0 116px,#B07A47 116px 122px,#8C5A2E 122px 126px,rgba(80,40,10,.18) 126px 130px)}
+.sloik{height:116px}
+.metka{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-size:10px}
