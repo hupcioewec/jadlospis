@@ -4,7 +4,7 @@
 import { parsuj } from '../js/paragon.js';
 import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
 import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy } from '../js/spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy } from '../js/spizarnia.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -64,6 +64,10 @@ eq('ważność: dni między datami', [dniMiedzy('2026-12-21', '2026-12-24'), dni
   const poza = Object.keys(D.dania).filter(id => D.dania[id].typ === 'obiad' && !pula.obiady.includes(id)), cel = poza.find(id => 'pieczarki' in D.dania[id].skl) || poza[0];
   const kk = 'pieczarki' in D.dania[cel].skl ? 'pieczarki' : Object.keys(D.dania[cel].skl)[0];
   eq('ważność: danie zużywające kończący się produkt trafia do puli', ulozPule(D, 2, 1, {}, 20, 10, {}, { [kk]: 1 }).obiady.includes(cel), true); }
+eq('napoje: półka z nazwy', ['Cola zero 1,5 l', 'Woda mineralna', 'Sok tłoczony jabłkowy'].map(n => zgadnijWlasny(n).polka), ['napoje', 'napoje', 'napoje']);
+eq('napoje: ikonki bez marek', ['Napój gazowany Pepsi', 'Tiger energy', 'Sok jabłkowy', 'Piwo Warka Radler 0%', 'Lemoniada'].map(ikonaNapoju), ['img/produkty/napoj_cola.webp', 'img/produkty/napoj_energetyk.webp', 'img/produkty/napoj_sok_jablko.webp', 'img/produkty/napoj_piwo0.webp', 'img/produkty/napoj_napoj.webp']);
+eq('napoje: dopasowanie paragon ↔ lista', [podobneNazwy('Napój gazowany Pepsi lub Pepsi zero cukru', 'PEPSI ZERO 0,33L PUSZ'), podobneNazwy('Woda mineralna Cisowianka', 'WODA MIN. ZYWIEC 1,5L')], [true, false]);
+eq('napoje: termin', [domyslneDniWaznosci({ polka: 'napoje', nazwa: 'Sok tłoczony' }), domyslneDniWaznosci({ polka: 'napoje', nazwa: 'Cola' })], [5, null]);
 // tryb gotowania: minutniki z tekstu kroku
 eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
 eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);

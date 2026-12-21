@@ -381,3 +381,7 @@ body.gotuje{overflow:hidden}
 .spiz-plak.zuzyje{background:#E67E22;max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .czerw{color:#C62828}
 .wazn-plak{position:relative;top:auto;left:auto;transform:none;margin-bottom:-8px;order:0}
+/* napoje: „masz w domu” przy ofercie */
+.masz-dom{display:inline-block;margin-top:3px;font-size:12px;font-weight:700;color:#2E7D4F;background:#E7F4EC;border-radius:99px;padding:2px 8px}
+.metka{display:block}
+.metka .mn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
