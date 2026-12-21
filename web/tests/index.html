@@ -4,7 +4,7 @@
 import { parsuj } from '../js/paragon.js';
 import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
 import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
-import { zgadnijWlasny } from '../js/spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy } from '../js/spizarnia.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -56,6 +56,14 @@ eq('rozkład 3 krótkich dań: puste dni na końcu', rozloz(D, Object.keys(D.dan
   eq('spiżarnia: oszczędność przy daniu > 0', oszczednoscSpizarni(D, id, 2, 1, { [k1]: 10000 }) > 0, true);
   eq('spiżarnia: pusta = 0 zł', oszczednoscSpizarni(D, id, 2, 1, {}), 0); }
 eq('własny produkt: półka i ikonka z nazwy', ['Hummus klasyczny', 'Jogurt grecki', 'Miód lipowy', 'Jabłka'].map(n => Object.values(zgadnijWlasny(n)).join(' ')), ['suche 🫙', 'lodowka 🥛', 'przyprawy 🍯', 'warzywa 🍎']);
+eq('ważność: domyślne terminy', [domyslneDniWaznosci({ k: 'pieczarki', grupa: 'Owoce i warzywa' }), domyslneDniWaznosci({ k: 'ryz', grupa: 'Suche produkty' }), domyslneDniWaznosci({ k: 'xyz', grupa: 'Nabiał i jajka' }), domyslneDniWaznosci({ polka: 'lodowka' }), domyslneDniWaznosci({ polka: 'suche' })], [4, null, 7, 7, null]);
+eq('ważność: dni między datami', [dniMiedzy('2026-12-21', '2026-12-24'), dniMiedzy('2026-12-31', '2027-01-01'), dniMiedzy('2026-12-21', '2026-12-20')], [3, 1, -1]);
+{ const siedem = pula.obiady.slice(0, 7), ost = siedem.find(id => Object.keys(D.dania[id].skl).some(k => D.skladniki[k]?.zr.length)), k = Object.keys(D.dania[ost].skl).find(k => D.skladniki[k]?.zr.length && !siedem.filter(i => i !== ost).some(i => k in D.dania[i].skl)) || Object.keys(D.dania[ost].skl)[0];
+  const plan = rozloz(D, siedem, [], { [k]: 1 });
+  eq('ważność: danie z kończącym się produktem na pierwszych dniach', plan.findIndex(x => x.o === ost) <= 1, true);
+  const poza = Object.keys(D.dania).filter(id => D.dania[id].typ === 'obiad' && !pula.obiady.includes(id)), cel = poza.find(id => 'pieczarki' in D.dania[id].skl) || poza[0];
+  const kk = 'pieczarki' in D.dania[cel].skl ? 'pieczarki' : Object.keys(D.dania[cel].skl)[0];
+  eq('ważność: danie zużywające kończący się produkt trafia do puli', ulozPule(D, 2, 1, {}, 20, 10, {}, { [kk]: 1 }).obiady.includes(cel), true); }
 // tryb gotowania: minutniki z tekstu kroku
 eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
 eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);

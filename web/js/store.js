@@ -4,7 +4,7 @@ const V = '12.12.0';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 const LS_STAN = 't150-stan', LS_HID = 't150-hid', LS_KOLEJKA = 't150-kolejka';
 // gałęzie stanu synchronizowane na żywo (bez „pliki”)
-const KLUCZE = ['members', 'ust', 'tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'kod', 'zalozono', 'zdj', 'spizarnia', 'oceny', 'wlasne'];
+const KLUCZE = ['members', 'ust', 'tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'kod', 'zalozono', 'zdj', 'spizarnia', 'oceny', 'wlasne', 'waznosc'];
 const ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const bezpiecznyKlucz = s => String(s).replace(/[.#$\[\]\/]/g, '_').slice(0, 200);
