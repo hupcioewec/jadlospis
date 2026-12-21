@@ -385,3 +385,11 @@ body.gotuje{overflow:hidden}
 .masz-dom{display:inline-block;margin-top:3px;font-size:12px;font-weight:700;color:#2E7D4F;background:#E7F4EC;border-radius:99px;padding:2px 8px}
 .metka{display:block}
 .metka .mn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* napoje: pojemności */
+.poj-lista{display:flex;flex-direction:column;gap:6px;margin:4px 0 12px}
+.poj{display:flex;align-items:center;gap:10px;background:var(--tlo);border-radius:14px;padding:6px 8px 6px 14px}
+.poj b{flex:1;font-size:17px}
+.poj span{min-width:24px;text-align:center;font-weight:800;font-size:18px}
+.poj.on{background:var(--pom)}
+.poj .okr:disabled{opacity:.3}
+.spiz-il input[data-pojinna]{font-size:16px;font-weight:600;text-align:left}

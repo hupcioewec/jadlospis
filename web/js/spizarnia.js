@@ -47,3 +47,46 @@ export function podobneNazwy(a, b) {
   const A = slowa(a); for (const w of slowa(b)) if (A.has(w)) return true;
   return false;
 }
+
+// ---------- napoje: rodzaj + pojemność ----------
+/** Rodzaje napojów do spiżarni (jedna pozycja na rodzaj; pojemności osobno). Kolejność = pierwszeństwo dopasowania. */
+export const RODZAJE_NAPOJOW = [
+  ['cola_zero', 'Cola zero', /(coca|cola)\b.*\bzero|zero.*\bcola/, 'cola'],
+  ['pepsi_zero', 'Pepsi zero', /pepsi.*(zero|max)/, 'cola'],
+  ['cola', 'Cola', /coca|\bcola\b/, 'cola'],
+  ['pepsi', 'Pepsi', /pepsi/, 'cola'],
+  ['energetyk', 'Energetyk', /energ|tiger|monster|red ?bull|\bdzik\b|black/, 'energetyk'],
+  ['piwo0', 'Piwo 0%', /piwo|radler|lager/, 'piwo0'],
+  ['herbata', 'Herbata mrożona', /herbat|ice ?tea|lipton/, 'herbata'],
+  ['woda_gaz', 'Woda gazowana', /^(?!.*niegaz).*woda.*(gazowan|musuj|\bgaz\b)/, 'woda'],
+  ['woda', 'Woda niegazowana', /woda|cisowian|zywiec zdr|muszyn|nalecz/, 'woda'],
+  ['sok_pomaranczowy', 'Sok pomarańczowy', /pomarancz|orange/, 'pomaranczowy'],
+  ['sok_jablkowy', 'Sok jabłkowy', /jabl/, 'sok_jablko'],
+  ['sok', 'Sok / nektar', /sok|nektar|tymbark|kubus|smoothie/, 'sok'],
+  ['izotonik', 'Napój izotoniczny', /izoton|powerade|oshee/, 'napoj'],
+  ['gazowany', 'Napój gazowany', /oranzad|fanta|sprite|mirinda|7up|lemoniad|gazowan|tonik|tonic/, 'napoj'],
+];
+export const POJEMNOSCI = [330, 500, 850, 1000, 1500, 2000, 2250];
+/** Rodzaj napoju po nazwie: {id, nazwa, img} albo null (nieznany). */
+export function rodzajNapoju(nazwa) {
+  const n = normTxt(nazwa);
+  for (const [id, nz, re, ik] of RODZAJE_NAPOJOW) if (re.test(n)) return { id, nazwa: nz, img: `img/produkty/napoj_${ik}.webp` };
+  return null;
+}
+/** Pojemność w ml z nazwy, np. „1,5L”, „0.33 l”, „500ml” (null, gdy brak). */
+export function pojemnoscZNazwy(nazwa) {
+  const m = String(nazwa).match(/(\d+(?:[.,]\d+)?)\s*(ml|l)\b/i);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(',', '.')) * (/^ml$/i.test(m[2]) ? 1 : 1000);
+  return v >= 100 && v <= 10000 ? Math.round(v) : null;
+}
+/** 330 → „0,33 l”, 1500 → „1,5 l”. */
+export const fmtPoj = ml => `${(ml / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} l`;
+/** {"330": 4, "1500": 2} → „2×1,5 l + 4×0,33 l” (większe najpierw). */
+export function metkaNapoju(v) {
+  if (!v || typeof v !== 'object') return typeof v === 'number' ? `${v} szt.` : 'jest';
+  const e = Object.entries(v).filter(([, n]) => n > 0).sort((a, b) => b[0] - a[0]);
+  return e.length ? e.map(([ml, n]) => `${n}×${fmtPoj(+ml)}`).join(' + ') : 'brak';
+}
+/** Ile sztuk napoju łącznie. */
+export const sztukNapoju = v => !v ? 0 : v === true ? 1 : typeof v === 'number' ? v : Object.values(v).reduce((a, n) => a + (+n || 0), 0);

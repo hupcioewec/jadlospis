@@ -4,7 +4,7 @@
 import { parsuj } from '../js/paragon.js';
 import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
 import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy } from '../js/spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, rodzajNapoju, pojemnoscZNazwy, metkaNapoju } from '../js/spizarnia.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -68,6 +68,9 @@ eq('napoje: półka z nazwy', ['Cola zero 1,5 l', 'Woda mineralna', 'Sok tłoczo
 eq('napoje: ikonki bez marek', ['Napój gazowany Pepsi', 'Tiger energy', 'Sok jabłkowy', 'Piwo Warka Radler 0%', 'Lemoniada'].map(ikonaNapoju), ['img/produkty/napoj_cola.webp', 'img/produkty/napoj_energetyk.webp', 'img/produkty/napoj_sok_jablko.webp', 'img/produkty/napoj_piwo0.webp', 'img/produkty/napoj_napoj.webp']);
 eq('napoje: dopasowanie paragon ↔ lista', [podobneNazwy('Napój gazowany Pepsi lub Pepsi zero cukru', 'PEPSI ZERO 0,33L PUSZ'), podobneNazwy('Woda mineralna Cisowianka', 'WODA MIN. ZYWIEC 1,5L')], [true, false]);
 eq('napoje: termin', [domyslneDniWaznosci({ polka: 'napoje', nazwa: 'Sok tłoczony' }), domyslneDniWaznosci({ polka: 'napoje', nazwa: 'Cola' })], [5, null]);
+eq('napoje: rodzaj z nazwy', ['Napój gazowany Coca-Cola Coca-Cola Zero', 'COCA COLA 1,5L', 'Pepsi Max 0,5l', 'Woda mineralna gazowana Cisowianka', 'Woda niegazowana 1,5 l', 'Napój energetyczny Dzik', 'Sok jabłkowy 1l'].map(n => rodzajNapoju(n)?.id), ['cola_zero', 'cola', 'pepsi_zero', 'woda_gaz', 'woda', 'energetyk', 'sok_jablkowy']);
+eq('napoje: pojemność z nazwy', ['COCA COLA 1,5L', 'Pepsi 0.33 l', 'Woda 500ml', 'Cola zero'].map(pojemnoscZNazwy), [1500, 330, 500, null]);
+eq('napoje: metka', [metkaNapoju({ 330: 4, 1500: 2 }), metkaNapoju({ 500: 1 })], ['2×1,5 l + 4×0,33 l', '1×0,5 l']);
 // tryb gotowania: minutniki z tekstu kroku
 eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
 eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);

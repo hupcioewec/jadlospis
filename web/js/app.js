@@ -1,6 +1,6 @@
 import { Store, bezpiecznyKlucz } from './store.js';
 import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej, BEZ_ILOSCI, cenaJedn, oszczednoscSpizarni } from './koszty.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy } from './spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, RODZAJE_NAPOJOW, POJEMNOSCI, rodzajNapoju, pojemnoscZNazwy, fmtPoj, metkaNapoju, sztukNapoju } from './spizarnia.js';
 import { czasyKroku, fmtCzas, minutniki, dodajMinutnik, usunMinutnik, ustawPowiadamianie, nieGasEkranu } from './gotowanie.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
@@ -83,22 +83,54 @@ function zapas() {
   return out;
 }
 // ---------- napoje w spiżarni (jako produkty „w_n_…” z ikonką napoju) ----------
-const kluczNapoju = nazwa => 'w_n_' + bezpiecznyKlucz(normalizuj(nazwa)).slice(0, 60);
-const nazwaNapoju = n => n.ml && !/\d\s*(ml|l)\b/i.test(n.nazwa) ? `${n.nazwa} ${fmtIlosc(n.ml, 'ml')}` : n.nazwa;
-/** Dokłada (albo zdejmuje, gdy szt < 0) napój na półkę „Napoje”. Zwraca klucz. */
-function napojDoSpiz(n, szt) {
-  const nazwa = nazwaNapoju(n), k = kluczNapoju(nazwa);
-  if (!S.wlasne?.[k]) store.ustaw(`wlasne/${k}`, { nazwa, polka: 'napoje', emoji: '🥤', img: n.img || ikonaNapoju(nazwa), j: 'szt', dodano: Date.now() });
-  const cur = typeof SPIZ()[k] === 'number' ? SPIZ()[k] : 0, v = cur + szt;
-  spizUstaw(k, v > 0 ? v : null);
-  return k;
+/** Rodzaj napoju → klucz w spiżarni; nieznany rodzaj: po nazwie bez pojemności. */
+function rodzajDla(nazwa) {
+  const r = rodzajNapoju(nazwa); if (r) return { k: 'w_n_' + r.id, nazwa: r.nazwa, img: r.img };
+  const czysta = String(nazwa).replace(/(\d+(?:[.,]\d+)?)\s*(ml|l)\b/ig, '').replace(/\s+/g, ' ').trim();
+  return { k: 'w_n_' + bezpiecznyKlucz(normalizuj(czysta)).slice(0, 50), nazwa: czysta, img: ikonaNapoju(czysta) };
 }
-/** Ile sztuk napoju z oferty / listy macie na półce. */
-const napojWDomu = n => { const v = SPIZ()[kluczNapoju(nazwaNapoju(n))]; return v === true ? 1 : +v || 0; };
+/** Dokłada (szt < 0: zdejmuje) napój na półkę „Napoje”: rodzaj z nazwy, pojemność z oferty albo nazwy. Zwraca klucz. */
+function napojDoSpiz(n, szt, mlWym) {
+  const r = rodzajDla(n.nazwa), ml = mlWym || n.ml || pojemnoscZNazwy(n.nazwa) || 500;
+  if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka: 'napoje', emoji: '🥤', img: r.img, j: 'poj', dodano: Date.now() });
+  const cur = SPIZ()[r.k], obj = cur && typeof cur === 'object' ? { ...cur } : {};
+  obj[Math.round(ml)] = Math.max(0, (+obj[Math.round(ml)] || 0) + szt);
+  for (const x of Object.keys(obj)) if (!(obj[x] > 0)) delete obj[x];
+  spizUstaw(r.k, Object.keys(obj).length ? obj : null);
+  return r.k;
+}
+/** Ile sztuk tego rodzaju napoju macie na półce (wszystkie pojemności). */
+const napojWDomu = n => sztukNapoju(SPIZ()[rodzajDla(n.nazwa).k]);
+/** Stare wpisy napojów (jeden produkt = jedna pojemność) → rodzaj + pojemności. */
+let migracjaNapojow = false;
+function migrujNapoje() {
+  if (migracjaNapojow || !S.wlasne) return; migracjaNapojow = true;
+  for (const [k, w] of Object.entries(S.wlasne)) {
+    if (w.polka !== 'napoje' || w.j === 'poj') continue;
+    const v = SPIZ()[k], szt = typeof v === 'number' ? Math.round(v) : v ? 1 : 0, wz = WAZN()[k];
+    store.ustaw(`spizarnia/${k}`, null); store.ustaw(`wlasne/${k}`, null); if (wz) store.ustaw(`waznosc/${k}`, null);
+    if (szt > 0) { const nk = napojDoSpiz({ nazwa: w.nazwa }, szt); if (wz && !WAZN()[nk]) store.ustaw(`waznosc/${nk}`, wz); }
+  }
+}
+function arkuszNapoj(k) {
+  const sk = prod(k); if (!sk) return;
+  const v = SPIZ()[k] && typeof SPIZ()[k] === 'object' ? SPIZ()[k] : {};
+  const poj = [...new Set([...POJEMNOSCI, ...Object.keys(v).map(Number)])].sort((a, b) => a - b);
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Spiżarnia: ${esc(sk.nazwa)}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn spiz-ark">
+    <div class="spiz-gl">${ikonaProd(sk)}<div><h2>${esc(sk.nazwa)}</h2><p class="drobne">${sztukNapoju(v) ? esc(metkaNapoju(v)) : 'Wybierz pojemność i ile sztuk'}</p></div></div>
+    <div class="poj-lista">${poj.map(ml => `<div class="poj${v[ml] ? ' on' : ''}"><b>${fmtPoj(ml)}</b>
+      <button class="okr" data-npoj="${esc(k)}" data-ml="${ml}" data-zm="-1" aria-label="Mniej butelek ${fmtPoj(ml)}" ${v[ml] ? '' : 'disabled'}>−</button>
+      <span>${v[ml] || 0}</span><button class="okr plus" data-npoj="${esc(k)}" data-ml="${ml}" data-zm="1" aria-label="Więcej butelek ${fmtPoj(ml)}">+</button></div>`).join('')}</div>
+    <label class="drobne" for="poj-inna">Inna pojemność</label>
+    <div class="spiz-il"><input id="poj-inna" type="text" inputmode="decimal" placeholder="np. 0,75 l albo 250 ml" data-pojinna>
+      <button class="btn" data-pojdodaj="${esc(k)}">Dodaj</button></div>
+    ${sztukNapoju(v) ? sekcjaWaznosci(k) + `<div class="przyciski"><button class="btn uwaga" data-spizustaw="${esc(k)}" data-wart="null">🗑️ Usuń z półki</button></div>` : ''}
+  </div></div>`);
+}
 /** Odhaczenie napoju na liście zakupów: kupione sztuki na półkę, odznaczenie zdejmuje. */
 function odhaczNapoj(k, on) {
   const id = k.slice(2), x = tyg().napoje?.[id]; if (!x) return;
-  const n = { ...x, ml: D0.napoje?.find(o => o.id === id)?.ml };
+  const n = { ...x, ml: D0.napoje?.find(o => o.id === id)?.ml || pojemnoscZNazwy(x.nazwa) };
   const dod = +tyg().dodano?.[k] || 0;
   if (on && !dod) { napojDoSpiz(n, x.szt || 1); store.ustaw(P(`dodano/${k}`), x.szt || 1); }
   if (!on && dod) { napojDoSpiz(n, -dod); store.ustaw(P(`dodano/${k}`), null); }
@@ -148,6 +180,7 @@ const ikonaProd = (p, emo = '🥫') => p.img ? img(p.img, p.nazwa, 'ikp', emo) :
 const bezIlosci = k => k.startsWith('w_') ? !S.wlasne?.[k]?.j : BEZ_ILOSCI.has(k);
 function iloscSpiz(k, v) {
   const sk = prod(k);
+  if (sk?.napoj) { const e = v && typeof v === 'object' ? Object.values(v).filter(n => n > 0).length : 0; return e > 2 ? `${sztukNapoju(v)} szt. (${e} pojemności)` : metkaNapoju(v); }
   if (v === true || !sk || !sk.j) return 'jest';
   if (sk.j === 'g' && sk.naturalne && v >= sk.naturalne[0] * 0.75 && sk.naturalne[0] >= 30) return naturalna(sk.naturalne, v);
   return fmtIlosc(v, sk.j);
@@ -155,7 +188,7 @@ function iloscSpiz(k, v) {
 const krotkaNazwa = n => n.replace(/ (naturaln[ay]|konserwow[ay]|rzepakowy|pszenna|biały|biała|świeży|świeże)\b.*$/i, '').replace(/,(?!\d).*$/, '').replace(/^nap[oó]j( (gazowany|niegazowany|energetyczny|izotoniczny))?( w (puszce|butelce))? /i, '');
 function renderSpizarnia() {
   const s = SPIZ(), wpisy = Object.entries(s).filter(([k, v]) => prod(k) && v);
-  const wartosc = wpisy.reduce((a, [k, v]) => a + (v === true ? 0 : v * (Number.isFinite(cenaJedn(D.skladniki[k])) ? cenaJedn(D.skladniki[k]) : 0)), 0);
+  const wartosc = wpisy.reduce((a, [k, v]) => a + (typeof v !== 'number' ? 0 : v * (Number.isFinite(cenaJedn(D.skladniki[k])) ? cenaJedn(D.skladniki[k]) : 0)), 0);
   const polki = POLKI.map(([id, tytul]) => {
     const tu = wpisy.filter(([k]) => polkaDla(k) === id).sort((a, b) => prod(a[0]).nazwa.localeCompare(prod(b[0]).nazwa, 'pl'));
     return `<section class="polka polka-${id}" aria-label="${esc(tytul)}"><h2 class="tabliczka">${tytul}</h2>
@@ -176,6 +209,7 @@ function renderSpizarnia() {
 }
 function arkuszSpiz(k) {
   const sk = prod(k), v = SPIZ()[k]; if (!sk) return;
+  if (sk.napoj) { arkuszNapoj(k); return; }
   const bez = bezIlosci(k), j = sk.j === 'szt' ? 'szt.' : sk.j;
   const krok = sk.j === 'szt' ? 1 : sk.naturalne?.[0] >= 30 ? sk.naturalne[0] : sk.j === 'ml' ? 250 : 100;
   const opak = sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : 0;
@@ -216,12 +250,12 @@ function arkuszCoUgotowac() {
 function listaDoDodania(q = '') {
   const s = SPIZ(), n = normTxt(q.trim());
   const pas = nazwa => !n || normTxt(nazwa).includes(n);
-  const wl = Object.entries(S.wlasne || {}).filter(([k, w]) => !s[k] && pas(w.nazwa)).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
+  const wl = Object.entries(S.wlasne || {}).filter(([k, w]) => !s[k] && pas(w.nazwa) && !(k.startsWith('w_n_') && RODZAJE_NAPOJOW.some(r => 'w_n_' + r[0] === k))).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
     .map(([k, w]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${ikonaProd(prod(k))}<span>${esc(w.nazwa)} <small class="drobne">własny</small></span><b>+</b></button>`);
   const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && pas(sk.nazwa)).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'))
     .map(([k, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>${esc(sk.nazwa)}</span><b>+</b></button>`);
-  const nap = (D.napoje || []).filter(o => !s[kluczNapoju(nazwaNapoju(o))] && (pas(o.nazwa) || (n && 'napoje'.includes(n))))
-    .map(o => `<button class="wiersz-skl" data-napojnowy="${esc(o.id)}">${img(o.img, o.nazwa, 'ikp', '🥤')}<span>${esc(nazwaNapoju(o))} <small class="drobne">napój · ${esc(o.sklep)}</small></span><b>+</b></button>`);
+  const nap = RODZAJE_NAPOJOW.map(([id, nz, , ik]) => ['w_n_' + id, nz, `img/produkty/napoj_${ik}.webp`]).filter(([k, nz]) => pas(nz) || (n && ('napoje'.includes(n) || n.startsWith('napoj'))) || (n.length >= 3 && rodzajNapoju(q)?.id === k.slice(4)))
+    .map(([k, nz, im]) => `<button class="wiersz-skl" data-napojnowy="${esc(k)}">${img(im, nz, 'ikp', '🥤')}<span>${esc(nz)} <small class="drobne">napój${s[k] ? ` · macie ${esc(metkaNapoju(s[k]))}` : ''}</small></span><b>${s[k] ? '›' : '+'}</b></button>`);
   l.push(...nap);
   const wlasny = `<button class="wiersz-skl wlasny" data-wlasnynowy="${esc(q.trim())}"><div class="zast ikp emo" aria-hidden="true">➕</div><span>${q.trim() ? `Dodaj własny: „${esc(q.trim())}”` : 'Dodaj własny produkt spoza listy'}</span><b>›</b></button>`;
   return (n && !wl.length && !l.length ? '<p class="drobne">Nie ma tego na liście składników.</p>' : '') + [...wl, ...l].join('') + wlasny;
@@ -260,6 +294,10 @@ function zapiszWlasny(k) {
   const juz = Object.entries(S.wlasne || {}).find(([, w]) => normTxt(w.nazwa) === normTxt(nazwa));
   const jd = $('[data-wljedn]').value, il = parseFloat(($('[data-wlilosc]').value || '').replace(',', '.')) || 0;
   const j = { szt: 'szt', g: 'g', kg: 'g', ml: 'ml', l: 'ml' }[jd] || null, mn = jd === 'kg' || jd === 'l' ? 1000 : 1;
+  if (polka === 'napoje' && !juz) { const r = rodzajDla(nazwa), mlF = pojemnoscZNazwy(nazwa);
+    if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka, emoji, img: r.img, j: 'poj', dodano: Date.now() });
+    if (mlF) napojDoSpiz({ nazwa }, Math.max(1, Math.round(il) || 1), mlF);
+    arkuszNapoj(r.k); return; }
   const nk = juz?.[0] || `w_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   store.ustaw(`wlasne/${nk}`, { nazwa, polka, emoji, j, dodano: Date.now(), ...(polka === 'napoje' && !juz ? { img: ikonaNapoju(nazwa) } : {}) });
   spizUstaw(nk, j ? (il > 0 ? zaokr(il * mn) : null) || true : true);
@@ -1162,7 +1200,17 @@ document.addEventListener('click', async e => {
   if (d.spiz) { arkuszSpiz(d.spiz); return; }
   if ('spizdodaj' in d) { arkuszDodajSpiz(); return; }
   if (d.spiznowy) { const v = domyslnaIlosc(d.spiznowy); spizUstaw(d.spiznowy, v); toast(`${prod(d.spiznowy).nazwa}: na półce`); arkuszSpiz(d.spiznowy); return; }
-  if (d.napojnowy) { const o = D.napoje.find(x => x.id === d.napojnowy); if (!o) return; const k = napojDoSpiz(o, 1); toast(`${nazwaNapoju(o)}: na półce`); arkuszSpiz(k); return; }
+  if (d.napojnowy) {
+    const k = d.napojnowy, r = RODZAJE_NAPOJOW.find(x => 'w_n_' + x[0] === k);
+    if (!S.wlasne?.[k]) store.ustaw(`wlasne/${k}`, { nazwa: r ? r[1] : prod(k)?.nazwa || 'Napój', polka: 'napoje', emoji: '🥤', img: r ? `img/produkty/napoj_${r[3]}.webp` : 'img/produkty/napoj_napoj.webp', j: 'poj', dodano: Date.now() });
+    arkuszNapoj(k); return;
+  }
+  if (d.npoj) { const n = prod(d.npoj); napojDoSpiz({ nazwa: n.nazwa }, +d.zm, +d.ml); arkuszNapoj(d.npoj); return; }
+  if (d.pojdodaj) {
+    const tx = ($('[data-pojinna]').value || '').trim(), ml = pojemnoscZNazwy(/[a-z]/i.test(tx) ? tx : `${tx} ${parseFloat(tx.replace(',', '.')) >= 50 ? 'ml' : 'l'}`);
+    if (!ml) { toast('Wpisz pojemność, np. 0,75 l albo 250 ml'); return; }
+    napojDoSpiz({ nazwa: prod(d.pojdodaj).nazwa }, 1, ml); arkuszNapoj(d.pojdodaj); return;
+  }
   if ('wlasnynowy' in d) { arkuszWlasny(null, d.wlasnynowy); return; }
   if (d.wlasnyedytuj) { arkuszWlasny(d.wlasnyedytuj); return; }
   if (d.wlpolka) { t.parentElement.querySelectorAll('[data-wlpolka]').forEach(b => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); return; }
@@ -1274,6 +1322,7 @@ async function start() {
     S = s || {};
     const sk = JSON.stringify(sklepyWl());
     if (sk !== ostatnieSklepy) { ostatnieSklepy = sk; przeliczDane(); }
+    migrujNapoje();
     render(); odswiezArkusz();
   });
   await store.start();
