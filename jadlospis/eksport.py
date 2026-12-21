@@ -31,6 +31,8 @@ NATURALNE = {
     "papryka": (180, "szt."), "cukinia": (300, "szt."), "ogorek": (180, "szt."),
     "pomidory": (120, "szt."), "brokul": (450, "szt."), "kapusta_biala": (1500, "główka", "główki", "główek"),
     "buraki": (200, "szt."), "jablka": (180, "szt."), "banany": (130, "szt."),
+    "kalafior": (800, "szt."), "por": (250, "szt."), "baklazan": (300, "szt."), "bataty": (300, "szt."),
+    "dynia": (1200, "szt."),
 }
 
 # Napoje zero: słowa kluczowe + dodatkowo musi to być napój w ml i nie nabiał
@@ -87,7 +89,7 @@ def naturalna_ilosc(klucz: str, ilosc: float, jednostka: str) -> Optional[str]:
 
 
 # Składniki, które szybko się psują: dania z nimi apka stawia wcześniej w tygodniu
-PSUJACE = {"pomidory", "ogorek", "cukinia", "papryka", "pieczarki", "mozzarella", "twarog", "szpinak", "brokul",
+PSUJACE = {"kalafior", "por", "baklazan", "pomidory", "ogorek", "cukinia", "papryka", "pieczarki", "mozzarella", "twarog", "szpinak", "brokul",
            "jogurt", "feta", "tofu", "smietanka"}
 
 

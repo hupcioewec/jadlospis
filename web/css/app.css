@@ -264,3 +264,10 @@ img.nasze{object-fit:cover;background:var(--jasny)}
 .gal{flex:none;width:118px;border:0;background:var(--karta);border-radius:14px;padding:0;overflow:hidden;text-align:left;font:inherit}
 .gal img{width:118px;height:118px;object-fit:cover;display:block;background:var(--jasny)}
 .gal span{display:block;padding:6px 8px;font-size:12px;font-weight:600;line-height:1.25}
+/* wybór: wyszukiwarka i filtry */
+.szukajka{position:sticky;top:0;z-index:5;background:var(--tlo);padding:8px 0 4px;margin:0 -2px}
+.szukajka input{width:100%;box-sizing:border-box;border:1px solid var(--linia);border-radius:14px;padding:12px 14px;font:inherit;font-size:16px;background:#fff}
+.szukajka .chipsy{margin-top:8px}
+/* zastępczy obrazek dania (zanim dojdzie zdjęcie AI) */
+.zast{background:radial-gradient(circle at 50% 45%,#fff 0 28%,transparent 29%),linear-gradient(135deg,#F9DCD0,#FFF3E0 60%,#FBE3DC);font-size:46px;text-shadow:0 3px 8px rgba(0,0,0,.12)}
+.danie .foto .zast{width:100%;height:100%;min-height:118px}

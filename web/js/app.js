@@ -65,9 +65,9 @@ const naszeZdjecia = id => Object.entries(S.zdj || {}).filter(([, z]) => z.danie
 const pokazNasze = id => naszeZdjecia(id).length && !ust().zdjAi?.[id];
 const imgDania = (id, cls = '') => {
   const r = D.dania[id], n = pokazNasze(id) ? naszeZdjecia(id)[0][0] : null;
-  return n ? `<img data-zplik="zd_${esc(n)}" alt="${esc(r.nazwa)} – nasze zdjęcie" class="${cls} nasze">` : img(r.img, r.nazwa, cls);
+  return n ? `<img data-zplik="zd_${esc(n)}" alt="${esc(r.nazwa)} – nasze zdjęcie" class="${cls} nasze">` : img(r.img, r.nazwa, cls, r.typ === 'zupa' ? '🥣' : '🍽️');
 };
-const img = (src, alt, cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'zast ${cls}',textContent:'🍲'}))">`;
+const img = (src, alt, cls = '', emoji = '🍲') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'zast ${cls}',textContent:'${emoji}',title:this.alt}))">`;
 const serce = id => `<button class="serce${ulub(id) ? ' on' : ''}" data-ulub="${esc(id)}" aria-pressed="${ulub(id)}" aria-label="${ulub(id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${ulub(id) ? '♥' : '♡'}</button>`;
 const ocena = r => r.ocena.toFixed(1).replace('.', ',');
 const dzisDzienWyborow = () => new Date().getDay() === +ust().dzienWyborow;
@@ -176,14 +176,6 @@ function renderWybor() {
   // budżet na żywo: wybrane dania rozłożone byle jak (koszt nie zależy od dni)
   const w = D.dni.map((_, i) => ({ o: z.o[i] || null, z: z.z[i] || null, x: i === 6 ? z.o.slice(7).concat(z.z.slice(7)) : [] }));
   const l = zakupy(w), jedz = sumaJedzenia(l);
-  const kafel = (id, zbior) => {
-    const r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), on = zbior.has(id), promo = maPromo(id);
-    return `<div class="kafel wyb${on ? ' on' : ''}">
-      <button class="kafel-klik" data-zaznacz="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Odznacz' : 'Wybierz'} ${esc(r.nazwa)}">
-        ${imgDania(id)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
-        <div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)} · ok. ${zl(k.suma)}</small></div></button>
-      ${serce(id)}<button class="info" data-przepis="${esc(id)}" aria-label="Przepis">ⓘ</button></div>`;
-  };
   return `<header class="gora"><div><h1>Wybierz ${CEL} obiadów</h1><p>Tydzień ${dataPl(D.dni[0].data)} – ${dataPl(D.dni.at(-1).data)}. Zaznaczać możecie oboje.</p></div>
     <button class="ikbtn" data-zamknijwybor aria-label="Wróć">✕</button></header>
   <section class="budzet licznikwyb">
@@ -191,13 +183,70 @@ function renderWybor() {
     <div class="pasek"><i style="width:${Math.min(100, z.o.length / CEL * 100)}%"></i></div>
     <div class="drobne">Zakupy na wybrane dania: <b>${zl(jedz)}</b> z ${zl(u.budzet)}${jedz > u.budzet ? ' (ponad budżet)' : ''}</div>
   </section>
-  <h2 class="sekcja">Drugie dania <small>(${p.obiady.length} propozycji)</small></h2>
-  <div class="siatka">${p.obiady.map(id => kafel(id, sel)).join('')}</div>
-  <h2 class="sekcja">Zupy <small>(opcjonalnie, 0–${CEL})</small></h2>
-  <div class="siatka">${p.zupy.map(id => kafel(id, selZ)).join('')}</div>
+  <div class="szukajka">
+    <input type="search" data-szukaj placeholder="🔍 Szukaj dania lub składnika (np. dynia, pierogi)" value="${esc(wyb.q)}" aria-label="Szukaj dania">
+    <div class="chipsy">${FILTRY_WYB.map(([k, t]) => `<button class="chip${wyb.f.has(k) ? ' on' : ''}" data-fwyb="${k}">${t}</button>`).join('')}</div>
+  </div>
+  <div id="wyb-listy">${listyWyboru()}</div>
   <div class="dolwyb"><button class="btn glowny" data-rozloz ${z.o.length ? '' : 'disabled'}>Rozłóż na tydzień (${z.o.length}${z.z.length ? ` + ${z.z.length} zup` : ''})</button></div>
   <p class="drobne">Kolejność propozycji: ulubione ♥, dania z promocjami, ocena i różnorodność. Apka rozłoży dania tak, żeby te ze świeżymi warzywami i nabiałem były na początku tygodnia, a dłuższe (60 min i więcej) w weekend.</p>`;
 }
+// ---------- wybór: wyszukiwarka, filtry i „pokaż więcej” ----------
+const wyb = { q: '', f: new Set(), ileO: 20, ileZ: 10 };
+const FILTRY_WYB = [['ulub', '♥ Ulubione'], ['szybkie', '⏱ do 30 min'], ['tanie', '💰 do 20 zł'], ['promo', '🏷 promocje'],
+  ['strączki', 'Strączki'], ['nabiał', 'Nabiał'], ['jajka', 'Jajka'], ['warzywa', 'Warzywa']];
+const normTxt = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+let rankingCache = null;
+function ranking() {   // wszystkie dania w kolejności jak pula propozycji (ulubione, promocje, ocena, różnorodność)
+  const u = ust(), klucz = JSON.stringify([D.start, u.osoby, u.porcje, Object.keys(S.ulubione || {}).sort(), sklepyWl()]);
+  if (rankingCache?.klucz !== klucz) rankingCache = { klucz, ...ulozPule(D, u.osoby, u.porcje, S.ulubione || {}, 999, 999) };
+  return rankingCache;
+}
+function pasujeWyb(id) {
+  const r = D.dania[id], u = ust();
+  if (wyb.q) {
+    const q = normTxt(wyb.q.trim());
+    const tekst = normTxt(r.nazwa + ' ' + Object.keys(r.skl).map(k => D.skladniki[k]?.nazwa || k).join(' '));
+    if (!q.split(/\s+/).every(s => tekst.includes(s))) return false;
+  }
+  const bialka = ['strączki', 'nabiał', 'jajka', 'warzywa'].filter(b => wyb.f.has(b));
+  if (bialka.length && !bialka.includes(r.bialko)) return false;
+  if (wyb.f.has('ulub') && !ulub(id)) return false;
+  if (wyb.f.has('szybkie') && r.czas > 30) return false;
+  if (wyb.f.has('promo') && !maPromo(id)) return false;
+  if (wyb.f.has('tanie') && kosztDaniaOsobno(D, id, u.osoby, u.porcje).suma > 20) return false;
+  return true;
+}
+function listyWyboru() {
+  const p = pula(), z = zazn(), sel = new Set(z.o), selZ = new Set(z.z), rk = ranking();
+  const szuka = wyb.q.trim() || wyb.f.size;
+  const lista = (pulaIds, wszystkie, wybrane, ile) => {
+    if (szuka) return wszystkie.filter(pasujeWyb);
+    // najpierw propozycje z puli, potem kolejne z rankingu; wybrane spoza listy zawsze widać
+    const kolej = [...new Set([...pulaIds, ...wszystkie])];
+    const ids = kolej.slice(0, ile);
+    for (const id of wybrane) if (!ids.includes(id)) ids.push(id);
+    return ids;
+  };
+  const ob = lista(p.obiady, rk.obiady, z.o, wyb.ileO), zu = lista(p.zupy, rk.zupy, z.z, wyb.ileZ);
+  const nO = rk.obiady.length, nZ = rk.zupy.length;
+  return `<h2 class="sekcja">Drugie dania <small>(${szuka ? `znaleziono ${ob.length}` : `${Math.min(wyb.ileO, nO)} z ${nO}`})</small></h2>
+  ${ob.length ? `<div class="siatka">${ob.map(id => kafelWyboru(id, sel)).join('')}</div>` : '<p class="puste">Nic nie pasuje. Zmień wyszukiwanie albo filtry.</p>'}
+  ${!szuka && wyb.ileO < nO ? `<div class="przyciski"><button class="btn" data-wiecej="o">Pokaż więcej propozycji (+20)</button></div>` : ''}
+  <h2 class="sekcja">Zupy <small>(opcjonalnie, 0–${CEL}${szuka ? ` · znaleziono ${zu.length}` : ''})</small></h2>
+  ${zu.length ? `<div class="siatka">${zu.map(id => kafelWyboru(id, selZ)).join('')}</div>` : '<p class="puste">Brak zup dla tych filtrów.</p>'}
+  ${!szuka && wyb.ileZ < nZ ? `<div class="przyciski"><button class="btn" data-wiecej="z">Pokaż więcej zup</button></div>` : ''}`;
+}
+function kafelWyboru(id, zbior) {
+  const u = ust(), r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), on = zbior.has(id), promo = maPromo(id);
+  return `<div class="kafel wyb${on ? ' on' : ''}">
+      <button class="kafel-klik" data-zaznacz="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Odznacz' : 'Wybierz'} ${esc(r.nazwa)}">
+        ${imgDania(id)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
+        <div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)} · ok. ${zl(k.suma)}</small></div></button>
+      ${serce(id)}<button class="info" data-przepis="${esc(id)}" aria-label="Przepis">ⓘ</button></div>`;
+}
+function odswiezListyWyboru() { const el = $('#wyb-listy'); if (el) { el.innerHTML = listyWyboru(); zaladujPliki(el); } }
+
 function maPromo(id) {
   const u = ust();
   return Object.entries(D.dania[id].skl).some(([k, v]) => { const s = D.skladniki[k]; return s && !s.dom && s.zr.length && najtaniej(s, v * u.osoby * u.porcje)?.z.promo; });
@@ -744,6 +793,8 @@ document.addEventListener('click', async e => {
   if (d.usunwpis) { if (confirm('Usunąć ten wpis ze skarbonki?')) { store.ustaw(`skarbonka/wpisy/${d.usunwpis}`, null); if (d.usunwpis.startsWith('t_')) store.ustaw(`skarbonka/rozliczone/${d.usunwpis.slice(2)}`, null); } return; }
   if (d.przepis && !e.target.closest('.akcje')) { otworzPrzepis(d.przepis); return; }
   if ('wybieraj' in d) { zacznijWybor(); return; }
+  if (d.fwyb) { wyb.f.has(d.fwyb) ? wyb.f.delete(d.fwyb) : wyb.f.add(d.fwyb); t.classList.toggle('on'); odswiezListyWyboru(); return; }
+  if (d.wiecej) { if (d.wiecej === 'o') wyb.ileO += 20; else wyb.ileZ += 20; odswiezListyWyboru(); return; }
   if (d.czysc) { arkuszCzyszczenia(d.czysc); return; }
   if (d.czyscok) {
     if (d.czyscok === 'wszystko' && $('[data-potw]')?.value.trim().toUpperCase() !== 'USUŃ') { $('[data-potw]').focus(); $('#czysc-blad').hidden = false; return; }
@@ -828,6 +879,11 @@ document.addEventListener('click', async e => {
   if ('zapiszparagon' in d) { zapiszParagon(); return; }
 });
 
+let szukajTimer;
+document.addEventListener('input', e => {
+  if (!('szukaj' in e.target.dataset)) return;
+  wyb.q = e.target.value; clearTimeout(szukajTimer); szukajTimer = setTimeout(odswiezListyWyboru, 150);
+});
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if ('plik' in d && t.files[0]) { wczytajParagon(t.files[0]); t.value = ''; return; }

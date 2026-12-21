@@ -9,6 +9,7 @@ użytek prywatny OK). Wyniki: web/img/dania/<id>.webp (768x576) i web/img/produk
 from __future__ import annotations
 
 import argparse
+import json
 import io
 import time
 from pathlib import Path
@@ -57,6 +58,10 @@ DANIA = {
     "risotto_pieczarki": "creamy mushroom risotto with parmesan and parsley",
 }
 DANIA.pop("kasza_gryczana")
+# nowe dania (narzedzia/nowe_dania.py)
+_PN = Path(__file__).parent / "prompty_nowych_dan.json"
+if _PN.exists():
+    DANIA.update(json.loads(_PN.read_text(encoding="utf-8")))
 
 PRODUKTY = {
     "brokul": "broccoli head", "bulka_tarta": "bag of breadcrumbs", "buraki": "red beetroot", "cebula": "yellow onion",
@@ -73,6 +78,11 @@ PRODUKTY = {
     "smietana": "cup of sour cream", "smietanka": "small carton of cream", "soczewica": "bag of red lentils",
     "sos_sojowy": "bottle of soy sauce", "szpinak": "one small white bowl filled with fresh spinach leaves", "tofu": "block of tofu",
     "tortilla": "stack of tortilla wraps", "twarog": "block of white farmer cheese", "ziemniaki": "potatoes",
+    "kalafior": "white cauliflower head", "por": "one leek", "wloszczyzna": "bunch of soup vegetables carrot parsley root celery and leek",
+    "kuskus": "bowl of dry couscous grains", "kasza_jaglana": "bowl of yellow millet grains", "kasza_peczak": "bowl of pearl barley grains",
+    "bataty": "two sweet potatoes", "baklazan": "purple eggplant", "groszek": "bowl of green peas",
+    "fasolka_szparagowa": "bunch of green beans", "dynia": "orange butternut squash", "pesto": "small jar of green pesto",
+    "gnocchi": "bowl of potato gnocchi", "bulki": "two burger buns with sesame", "ciasto_francuskie": "sheet of puff pastry dough rolled",
     "napoj_cola": "bottle of cola zero", "napoj_energetyk": "can of sugar-free energy drink",
     "napoj_herbata": "bottle of iced tea", "napoj_woda": "bottle of flavored water",
     "napoj_piwo0": "can of non-alcoholic beer", "napoj_napoj": "bottle of sugar-free lemonade",

@@ -87,6 +87,8 @@ export function listaZakupow(dane, wybor, osoby, porcje, mam = {}) {
   return lista.sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
 }
 
+export const SPIZARNIA = new Set(['olej', 'przyprawy', 'cukier', 'maka', 'sos_sojowy', 'miod', 'bulka_tarta', 'majonez']);
+
 /** Cena dania, gdyby robić tylko to danie: całe opakowania, warzywa na wagę min. 500 g. */
 export function kosztDaniaOsobno(dane, id, osoby, porcje) {
   let suma = 0, zuzyte = 0;
@@ -94,6 +96,8 @@ export function kosztDaniaOsobno(dane, id, osoby, porcje) {
     const sk = dane.skladniki[k];
     if (!sk || !sk.zr.length) continue;
     const q = v * osoby * porcje;
+    // produkty na długo (olej, przyprawy, mąka…): do ceny dania tylko zużyta część, a nie całe opakowanie
+    if (SPIZARNIA.has(k)) { const c = Math.min(...sk.zr.map(z => z.cena / z.opak)) * q; suma += c; zuzyte += c; continue; }
     suma += najtaniej(sk, q, sk.j === 'g' ? 500 : 0).koszt;
     zuzyte += q * Math.min(...sk.zr.filter(z => (z.min || 1) === 1).map(z => z.cena / z.opak).concat([Infinity]));
   }

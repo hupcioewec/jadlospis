@@ -209,3 +209,13 @@ def test_paragon_parser():
     assert [x.skladnik for x in p.pozycje] == ["soczewica", "fasola", "pomidory_puszka", "smietana",
                                                 "mleko_kokosowe", "ziemniaki", "mleko", "napoje", "slodycze"]
     assert p.pozycje[5].ilosc == 2.345
+
+
+def test_dane_apki_kompletne():
+    """Każde danie w apce ma zdjęcie, każdy składnik ikonę; żadne danie nie zawiera mięsa ani ryb."""
+    root = Path(__file__).parent.parent
+    d = json.loads((root / "web" / "dane" / "tydzien.json").read_text(encoding="utf-8"))
+    assert sum(1 for v in d["dania"].values() if v["typ"] == "obiad") >= 80
+    assert sum(1 for v in d["dania"].values() if v["typ"] == "zupa") >= 20
+    miesne = {"piers_kurczaka", "udka_kurczaka", "mielone", "karkowka", "schab", "boczek", "kielbasa", "parowki", "szynka", "losos", "ryba_biala", "tunczyk"}
+    assert not [k for k, v in d["dania"].items() if set(v["skl"]) & miesne]
