@@ -2,7 +2,8 @@
 <body style="font:16px system-ui;padding:20px"><h1>Testy JS</h1><pre id="out">…</pre>
 <script type="module">
 import { parsuj } from '../js/paragon.js';
-import { naturalna, zrKoszt, listaZakupow } from '../js/koszty.js';
+import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
+import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -38,6 +39,20 @@ eq('rozkład 3 krótkich dań: puste dni na końcu', rozloz(D, Object.keys(D.dan
   eq('mam w domu: ta sama kategoria, koszt 0', [p1.grupa, p1.koszt, p1.dom], [l0.find(p => p.k === k).grupa, 0, true]);
   eq('mam w domu: suma mniejsza', l1.reduce((a, p) => a + p.koszt, 0) < l0.reduce((a, p) => a + p.koszt, 0), true);
   eq('brak grupy „Masz w domu”', l0.some(p => p.grupa === 'Masz w domu'), false); }
+// spiżarnia: zapas pokrywa całość / część potrzeby
+{ const w = D.dni.map((_, i) => ({ o: pula.obiady[i], z: null, x: [] }));
+  const l0 = listaZakupow(D, w, 2, 1), p0 = l0.find(p => p.koszt > 0 && p.j === 'g' && p.potrzeba >= 200);
+  const pel = listaZakupow(D, w, 2, 1, {}, { [p0.k]: p0.potrzeba }).find(p => p.k === p0.k);
+  eq('spiżarnia: pełny zapas = w domu, 0 zł', [pel.dom, pel.koszt], [true, 0]);
+  const cz = listaZakupow(D, w, 2, 1, {}, { [p0.k]: p0.potrzeba / 2 }).find(p => p.k === p0.k);
+  eq('spiżarnia: część zapasu, kupujemy resztę', [cz.dom, cz.zSpiz === p0.potrzeba / 2, cz.koszt <= p0.koszt], [false, true, true]);
+  eq('spiżarnia: true = mam (bez ilości)', listaZakupow(D, w, 2, 1, {}, { [p0.k]: true }).find(p => p.k === p0.k).dom, true);
+  const id = pula.obiady[0], k1 = Object.keys(D.dania[id].skl).find(k => D.skladniki[k]?.zr.length);
+  eq('spiżarnia: oszczędność przy daniu > 0', oszczednoscSpizarni(D, id, 2, 1, { [k1]: 10000 }) > 0, true);
+  eq('spiżarnia: pusta = 0 zł', oszczednoscSpizarni(D, id, 2, 1, {}), 0); }
+// tryb gotowania: minutniki z tekstu kroku
+eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
+eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);
 // skarbonka
 let r = resztaTygodnia({ budzet: 150, budzetNapoje: 30, paragony: [], planJedzenie: 120.5, planNapoje: 10 });
 eq('skarbonka: bez paragonów z planu, szacunkowo', [r.roznica, r.doWrzucenia, r.szac], [49.5, 49.5, true]);

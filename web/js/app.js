@@ -1,5 +1,6 @@
 import { Store, bezpiecznyKlucz } from './store.js';
-import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej } from './koszty.js';
+import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej, BEZ_ILOSCI, cenaJedn, oszczednoscSpizarni } from './koszty.js';
+import { czasyKroku, fmtCzas, minutniki, dodajMinutnik, usunMinutnik, ustawPowiadamianie, nieGasEkranu } from './gotowanie.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
 import { zmniejsz } from './obrazy.js';
@@ -49,7 +50,197 @@ function pula() {
   return ulozPule(D, u.osoby, u.porcje, S.ulubione || {});
 }
 const ustawWybor = (i, pole, wart) => store.ustaw(P(`wybor/${i}/${pole}`), wart);
-const zakupy = (w = wybor()) => { const u = ust(); return listaZakupow(D, w, u.osoby, u.porcje, tyg().mam || {}); };
+const zakupy = (w = wybor()) => { const u = ust(); return listaZakupow(D, w, u.osoby, u.porcje, tyg().mam || {}, zapas()); };
+// ---------- spiżarnia ----------
+const SPIZ = () => S.spizarnia || {};
+const zaokr = v => Math.round(v * 10) / 10;
+/** Co było w spiżarni przed tym tygodniem: obecny stan + zużyte w tym tygodniu − dołożone z zakupów tego tygodnia. */
+function zapas() {
+  const s = SPIZ(), zu = tyg().zuzyto || {}, dod = tyg().dodano || {}, out = {};
+  for (const k of new Set([...Object.keys(s), ...Object.keys(zu)])) {
+    if (s[k] === true) { out[k] = true; continue; }
+    const v = (+s[k] || 0) + (+zu[k] || 0) - (+dod[k] || 0);
+    if (v > 0) out[k] = v;
+  }
+  return out;
+}
+/** Odhaczenie zakupu (ręcznie albo z paragonu): kupione ląduje w spiżarni, odznaczenie cofa. */
+function odhacz(k, on) {
+  const p = zakupy().find(x => x.k === k);
+  store.ustaw(P(`odh/${k}`), on || null);
+  if (on && tyg().mam?.[k]) store.ustaw(P(`mam/${k}`), null);
+  if (!D.skladniki[k]) return;
+  if (BEZ_ILOSCI.has(k)) { if (on) store.ustaw(`spizarnia/${k}`, true); return; }
+  const cur = SPIZ()[k] === true ? 0 : +SPIZ()[k] || 0, dod = +tyg().dodano?.[k] || 0;
+  if (on && p?.kupic > 0) { store.ustaw(`spizarnia/${k}`, zaokr(cur + p.kupic)); store.ustaw(P(`dodano/${k}`), zaokr(dod + p.kupic)); }
+  if (!on && dod > 0) { const v = zaokr(cur - dod); store.ustaw(`spizarnia/${k}`, v > 0 ? v : null); store.ustaw(P(`dodano/${k}`), null); }
+}
+/** 🏠 na liście zakupów: „mam w domu” = do spiżarni tyle, ile trzeba na ten tydzień. */
+function przelaczMam(k) {
+  const p = zakupy().find(x => x.k === k); if (!p) return;
+  if (!p.dom) {
+    if (tyg().odh?.[k]) odhacz(k, false);
+    if (BEZ_ILOSCI.has(k) || !D.skladniki[k]) store.ustaw(`spizarnia/${k}`, true);
+    else {
+      const cur = SPIZ()[k] === true ? 0 : +SPIZ()[k] || 0, zu = +tyg().zuzyto?.[k] || 0, dod = +tyg().dodano?.[k] || 0;
+      store.ustaw(`spizarnia/${k}`, zaokr(Math.max(cur, p.potrzeba - zu + dod)));
+    }
+  } else {
+    store.ustaw(P(`mam/${k}`), null); store.ustaw(`spizarnia/${k}`, null);
+    store.ustaw(P(`zuzyto/${k}`), null); store.ustaw(P(`dodano/${k}`), null);
+  }
+}
+const POLKI = [['lodowka', '🧊 Lodówka'], ['warzywa', '🥕 Warzywa i owoce'], ['suche', '🌾 Suche i sypkie'], ['przyprawy', '🧂 Przyprawy, oleje, dodatki']];
+function polkaDla(k) {
+  const g = D.skladniki[k]?.grupa;
+  if (BEZ_ILOSCI.has(k)) return 'przyprawy';
+  if (g === 'Owoce i warzywa') return 'warzywa';
+  if (g === 'Nabiał i jajka' || g === 'Mrożonki') return 'lodowka';
+  return 'suche';
+}
+function iloscSpiz(k, v) {
+  const sk = D.skladniki[k];
+  if (v === true || !sk) return 'jest';
+  if (sk.j === 'g' && sk.naturalne && v >= sk.naturalne[0] * 0.75 && sk.naturalne[0] >= 30) return naturalna(sk.naturalne, v);
+  return fmtIlosc(v, sk.j);
+}
+const krotkaNazwa = n => n.replace(/ (naturaln[ay]|konserwow[ay]|rzepakowy|pszenna|biały|biała|świeży|świeże)\b.*$/i, '').replace(/,.*$/, '');
+function renderSpizarnia() {
+  const s = SPIZ(), wpisy = Object.entries(s).filter(([k, v]) => D.skladniki[k] && v);
+  const wartosc = wpisy.reduce((a, [k, v]) => a + (v === true ? 0 : v * (Number.isFinite(cenaJedn(D.skladniki[k])) ? cenaJedn(D.skladniki[k]) : 0)), 0);
+  const polki = POLKI.map(([id, tytul]) => {
+    const tu = wpisy.filter(([k]) => polkaDla(k) === id).sort((a, b) => D.skladniki[a[0]].nazwa.localeCompare(D.skladniki[b[0]].nazwa, 'pl'));
+    return `<section class="polka polka-${id}" aria-label="${esc(tytul)}"><h2 class="tabliczka">${tytul}</h2>
+      <div class="deski">${tu.map(([k, v]) => { const sk = D.skladniki[k]; return `<button class="sloik" data-spiz="${esc(k)}" aria-label="${esc(sk.nazwa)}: ${esc(iloscSpiz(k, v))}">
+        ${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span class="metka">${esc(krotkaNazwa(sk.nazwa))}<b>${esc(iloscSpiz(k, v))}</b></span></button>`; }).join('')
+        || '<p class="pusta-polka">Pusto na tej półce</p>'}</div></section>`;
+  }).join('');
+  return `<header class="gora"><div><h1>Spiżarnia</h1><p>Co macie w domu. Apka nie każe tego kupować i liczy budżet bez tego.</p></div>
+    <button class="ikbtn" data-spizdodaj aria-label="Dodaj produkt do spiżarni">＋</button></header>
+  ${wpisy.length ? `<p class="drobne spiz-wartosc">${wpisy.length} ${wpisy.length === 1 ? 'produkt' : wpisy.length < 5 ? 'produkty' : 'produktów'}${wartosc >= 1 ? ` · zapasy warte ok. ${zl(wartosc)}` : ''}</p>` : ''}
+  <div class="regal">${polki}</div>
+  <button class="btn glowny" data-spizdodaj style="width:100%;margin-top:16px">+ Dodaj produkt</button>
+  <p class="drobne" style="margin-top:12px">Kupione na liście zakupów i z paragonu trafiają tu same, 🏠 na liście też. Po ugotowaniu dania w trybie gotowania zużyte ilości znikają z półek.</p>`;
+}
+function arkuszSpiz(k) {
+  const sk = D.skladniki[k], v = SPIZ()[k]; if (!sk) return;
+  const bez = BEZ_ILOSCI.has(k), j = sk.j === 'szt' ? 'szt.' : sk.j;
+  const krok = sk.j === 'szt' ? 1 : sk.naturalne?.[0] >= 30 ? sk.naturalne[0] : sk.j === 'ml' ? 250 : 100;
+  const opak = sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : krok;
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Spiżarnia: ${esc(sk.nazwa)}"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn spiz-ark">
+    <div class="spiz-gl">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<div><h2>${esc(sk.nazwa)}</h2><p class="drobne">${esc(POLKI.find(p => p[0] === polkaDla(k))[1])}</p></div></div>
+    ${bez ? `<p>Ten produkt starcza na długo, więc liczymy tylko: <b>${v ? 'jest w domu ✓' : 'nie ma'}</b>.</p>
+      <div class="przyciski">${v ? '' : `<button class="btn glowny" data-spizustaw="${esc(k)}" data-wart="true">Mam w domu</button>`}</div>`
+    : `<label class="drobne" for="spizq">Ile macie (${esc(j)})</label>
+      <div class="spiz-il"><button class="btn" data-spizzm="${-krok}" aria-label="Mniej o ${krok}">−${krok}</button>
+        <input id="spizq" type="number" inputmode="decimal" min="0" step="any" data-spizq value="${typeof v === 'number' ? zaokr(v) : ''}">
+        <button class="btn" data-spizzm="${krok}" aria-label="Więcej o ${krok}">+${krok}</button></div>
+      <div class="przyciski"><button class="btn" data-spizzm="${opak}">+ całe opakowanie (${esc(fmtIlosc(opak, sk.j))})</button></div>
+      <div class="przyciski"><button class="btn glowny" data-spizzapisz="${esc(k)}">Zapisz</button></div>`}
+    ${v ? `<div class="przyciski"><button class="btn uwaga" data-spizustaw="${esc(k)}" data-wart="null">🗑️ Usuń ze spiżarni</button></div>` : ''}
+  </div></div>`);
+}
+function listaDoDodania(q = '') {
+  const s = SPIZ(), n = normTxt(q.trim());
+  const l = Object.entries(D.skladniki).filter(([k, sk]) => !s[k] && (!n || normTxt(sk.nazwa).includes(n))).sort((a, b) => a[1].nazwa.localeCompare(b[1].nazwa, 'pl'));
+  return l.map(([k, sk]) => `<button class="wiersz-skl" data-spiznowy="${esc(k)}">${img(sk.img, sk.nazwa, 'ikp', '🥫')}<span>${esc(sk.nazwa)}</span><b>+</b></button>`).join('') || '<p class="puste">Nic nie znaleziono.</p>';
+}
+function arkuszDodajSpiz() {
+  pokazArkusz(`<div class="panel" role="dialog" aria-label="Dodaj do spiżarni"><button class="ikbtn zamknij" data-zamknij aria-label="Zamknij">✕</button><div class="wn">
+    <h2>Dodaj do spiżarni</h2>
+    <input type="search" class="pole-szukaj" data-spizszukaj placeholder="🔍 Szukaj, np. ryż, jajka, pomidory" aria-label="Szukaj produktu">
+    <div id="spiz-lista" class="lista-skl">${listaDoDodania()}</div></div></div>`);
+  setTimeout(() => $('[data-spizszukaj]')?.focus(), 50);
+}
+function domyslnaIlosc(k) {
+  const sk = D.skladniki[k];
+  if (BEZ_ILOSCI.has(k)) return true;
+  return sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : (sk.naturalne?.[0] || (sk.j === 'szt' ? 1 : 500));
+}
+/** Danie oznaczone jako ugotowane: zużyte ilości schodzą ze spiżarni. Zwraca nazwy zdjętych produktów. */
+function zuzyjZeSpizarni(id) {
+  const r = D.dania[id], u = ust(), s = SPIZ(), out = [];
+  const wPlanie = wybor().some(w => w.o === id || w.z === id || w.x.includes(id)) && !tyg().ugot?.[id];
+  for (const [k, v] of Object.entries(r.skl)) {
+    const cur = s[k]; if (typeof cur !== 'number' || cur <= 0) continue;
+    const ile = Math.min(cur, v * u.osoby * u.porcje), zost = zaokr(cur - ile);
+    store.ustaw(`spizarnia/${k}`, zost > 0 ? zost : null);
+    if (wPlanie) store.ustaw(P(`zuzyto/${k}`), zaokr((+tyg().zuzyto?.[k] || 0) + ile));
+    out.push(`${krotkaNazwa(D.skladniki[k].nazwa)} ${fmtIlosc(ile, D.skladniki[k].j)}`);
+  }
+  if (wPlanie) store.ustaw(P(`ugot/${id}`), Date.now());
+  return out;
+}
+const uzywaSpizarni = id => Object.keys(D.dania[id].skl).some(k => typeof SPIZ()[k] === 'number' && SPIZ()[k] > 0 && !BEZ_ILOSCI.has(k));
+/** Ile złotych mniej na danie dzięki spiżarni (bez przypraw i oleju, które ma prawie każdy). */
+const oszczSpiz = id => { const u = ust(), s = Object.fromEntries(Object.entries(SPIZ()).filter(([k, v]) => typeof v === 'number' && !BEZ_ILOSCI.has(k))); return oszczednoscSpizarni(D, id, u.osoby, u.porcje, s); };
+/** „Z tego, co mam”: spiżarnia pokrywa co najmniej 1/5 ceny dania. */
+const zTegoCoMam = id => { const u = ust(), x = oszczSpiz(id); return x >= 1 && x >= 0.2 * kosztDaniaOsobno(D, id, u.osoby, u.porcje).suma; };
+
+// ---------- tryb gotowania ----------
+let gt = null;
+function otworzGotowanie(id) {
+  gt = { id, krok: 0, skl: new Set(), ocena: S.oceny?.[id]?.o || 0, zuzyte: null };
+  zamknijArkusz();
+  const el = $('#gotuj'); el.hidden = false; document.body.classList.add('gotuje');
+  nieGasEkranu(true); renderGotuj();
+}
+function zamknijGotowanie() {
+  gt = null; const el = $('#gotuj'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('gotuje');
+  nieGasEkranu(false);
+}
+const minutnikiHtml = () => minutniki.map(m => {
+  const zost = (m.koniec - Date.now()) / 1000;
+  return `<div class="g-min${m.dzwoni ? ' dzwoni' : ''}"><span>⏱ ${esc(m.opis)}</span><b>${m.dzwoni ? 'Koniec!' : fmtCzas(zost)}</b><button class="ikbtn maly" data-minusun="${m.id}" aria-label="${m.dzwoni ? 'Wyłącz minutnik' : 'Usuń minutnik'}">${m.dzwoni ? '🔕' : '✕'}</button></div>`;
+}).join('');
+ustawPowiadamianie(zadzwonil => {
+  const el = $('#g-minutniki'); if (el) el.innerHTML = minutnikiHtml();
+  if (zadzwonil) toast(`⏰ ${zadzwonil.opis}: ${zadzwonil.min} min minęło!`);
+});
+function renderGotuj() {
+  if (!gt) return;
+  const r = D.dania[gt.id], u = ust(), n = r.kroki.length, el = $('#gotuj');
+  let srodek;
+  if (gt.krok === 0) {
+    srodek = `<h2 class="g-tytul">Składniki</h2><p class="g-pod">${porcjeTxt(u)} · stuknij, co już masz przygotowane</p>
+      <ul class="g-skl">${Object.entries(r.skl).map(([k, v]) => {
+        const sk = D.skladniki[k], q = v * u.osoby * u.porcje, on = gt.skl.has(k);
+        const nat = sk?.j === 'g' && sk?.naturalne && q >= sk.naturalne[0] * 0.75 ? ` (${naturalna(sk.naturalne, q)})` : '';
+        return `<li><button class="${on ? 'on' : ''}" data-gskl="${esc(k)}" aria-pressed="${on}"><span class="g-ok">${on ? '✓' : ''}</span>${sk ? img(sk.img, sk.nazwa, 'ikp', '🥫') : ''}<span class="g-nz">${esc(sk?.nazwa || k)}</span><b>${fmtIlosc(q, sk?.j || 'g')}${nat}</b></button></li>`;
+      }).join('')}</ul>`;
+  } else if (gt.krok <= n) {
+    const tx = r.kroki[gt.krok - 1];
+    srodek = `<div class="g-nr">Krok ${gt.krok} z ${n}</div><p class="g-krok">${esc(tx)}</p>
+      ${czasyKroku(tx).map(m => `<button class="btn g-start" data-minutnik="${m}" data-opis="Krok ${gt.krok}">⏱ Włącz minutnik ${m} min</button>`).join('')}`;
+  } else {
+    if (!gt.zuzyte) gt.zuzyte = zuzyjZeSpizarni(gt.id);
+    srodek = `<div class="g-koniec"><div class="g-emoji">🎉</div><h2 class="g-tytul">Smacznego!</h2>
+      <p class="g-pod">Jak wyszło?</p>
+      <div class="g-ocena"><button class="${gt.ocena === 1 ? 'on' : ''}" data-gocena="1" aria-pressed="${gt.ocena === 1}" aria-label="Dobre">👍</button><button class="${gt.ocena === -1 ? 'on' : ''}" data-gocena="-1" aria-pressed="${gt.ocena === -1}" aria-label="Słabe">👎</button></div>
+      ${gt.ocena === 1 ? `<p class="drobne">${ulub(gt.id) ? '♥ Jest w ulubionych.' : ''}</p>` : ''}
+      <label class="btn g-foto">📷 Dodaj nasze zdjęcie<input type="file" accept="image/*" capture="environment" data-zdjdania="${esc(gt.id)}" hidden></label>
+      ${naszeZdjecia(gt.id).length ? `<p class="drobne">Macie już ${naszeZdjecia(gt.id).length} ${naszeZdjecia(gt.id).length === 1 ? 'zdjęcie' : 'zdjęcia'} tego dania.</p>` : ''}
+      <p class="drobne">${gt.zuzyte.length ? `Zdjęte ze spiżarni: ${esc(gt.zuzyte.join(', '))}.` : 'Nic z tego dania nie było w spiżarni.'}</p></div>`;
+  }
+  const ost = gt.krok > n;
+  el.innerHTML = `<div class="g-gora"><button class="ikbtn" data-gzamknij aria-label="Zamknij tryb gotowania">✕</button><b>${esc(r.nazwa)}</b><span>${Math.min(gt.krok, n)}/${n}</span></div>
+    <div class="g-pasek"><i style="width:${Math.min(1, gt.krok / n) * 100}%"></i></div>
+    <div id="g-minutniki" class="g-minutniki">${minutnikiHtml()}</div>
+    <div class="g-srodek">${srodek}</div>
+    <div class="g-dol"><button class="g-strz" data-gkrok="-1" ${gt.krok === 0 ? 'disabled' : ''} aria-label="Poprzedni krok">‹</button>
+      ${ost ? '<button class="g-strz glowny" data-gzamknij>Zakończ</button>' : `<button class="g-strz glowny" data-gkrok="1">${gt.krok === 0 ? 'Zaczynamy' : gt.krok === n ? 'Gotowe' : 'Dalej'} ›</button>`}</div>`;
+  el.querySelector('.g-srodek').scrollTop = 0;
+}
+function krokGotowania(o) { if (!gt) return; const n = D.dania[gt.id].kroki.length; gt.krok = Math.max(0, Math.min(n + 1, gt.krok + o)); renderGotuj(); }
+{
+  let x0 = null, y0 = null;
+  document.addEventListener('touchstart', e => { if (!gt || !e.target.closest('#gotuj')) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!gt || x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) krokGotowania(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
 // produkty długoterminowe: jeśli w zeszłym tygodniu były w domu, podpowiadamy (nie zaznaczamy same)
 const DLUGIE = new Set(['olej', 'cukier', 'przyprawy', 'sol', 'maka', 'ryz', 'makaron', 'kasza', 'kasza_gryczana', 'kasza_jaglana', 'sos_sojowy', 'koncentrat', 'miod', 'ocet', 'bulion']);
 function podpowiedzMam() {
@@ -194,7 +385,7 @@ function renderWybor() {
 // ---------- wybór: wyszukiwarka, filtry i „pokaż więcej” ----------
 const wyb = { q: '', f: new Set(), ileO: 20, ileZ: 10 };
 const FILTRY_WYB = [['ulub', '♥ Ulubione'], ['szybkie', '⏱ do 30 min'], ['tanie', '💰 do 20 zł'], ['promo', '🏷 promocje'],
-  ['strączki', 'Strączki'], ['nabiał', 'Nabiał'], ['jajka', 'Jajka'], ['warzywa', 'Warzywa']];
+  ['spiz', '🥫 Z tego, co mam'], ['strączki', 'Strączki'], ['nabiał', 'Nabiał'], ['jajka', 'Jajka'], ['warzywa', 'Warzywa']];
 const normTxt = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 let rankingCache = null;
 function ranking() {   // wszystkie dania w kolejności jak pula propozycji (ulubione, promocje, ocena, różnorodność)
@@ -214,6 +405,7 @@ function pasujeWyb(id) {
   if (wyb.f.has('ulub') && !ulub(id)) return false;
   if (wyb.f.has('szybkie') && r.czas > 30) return false;
   if (wyb.f.has('promo') && !maPromo(id)) return false;
+  if (wyb.f.has('spiz') && !zTegoCoMam(id)) return false;
   if (wyb.f.has('tanie') && kosztDaniaOsobno(D, id, u.osoby, u.porcje).suma > 20) return false;
   return true;
 }
@@ -221,7 +413,7 @@ function listyWyboru() {
   const p = pula(), z = zazn(), sel = new Set(z.o), selZ = new Set(z.z), rk = ranking();
   const szuka = wyb.q.trim() || wyb.f.size;
   const lista = (pulaIds, wszystkie, wybrane, ile) => {
-    if (szuka) return wszystkie.filter(pasujeWyb);
+    if (szuka) { const l = wszystkie.filter(pasujeWyb); return wyb.f.has('spiz') ? l.sort((a, b) => oszczSpiz(b) - oszczSpiz(a)) : l; }
     // najpierw propozycje z puli, potem kolejne z rankingu; wybrane spoza listy zawsze widać
     const kolej = [...new Set([...pulaIds, ...wszystkie])];
     const ids = kolej.slice(0, ile);
@@ -241,7 +433,7 @@ function kafelWyboru(id, zbior) {
   const u = ust(), r = D.dania[id], k = kosztDaniaOsobno(D, id, u.osoby, u.porcje), on = zbior.has(id), promo = maPromo(id);
   return `<div class="kafel wyb${on ? ' on' : ''}">
       <button class="kafel-klik" data-zaznacz="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Odznacz' : 'Wybierz'} ${esc(r.nazwa)}">
-        ${imgDania(id)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}
+        ${imgDania(id)}<span class="ptaszek">${on ? '✓' : ''}</span>${promo ? '<span class="promo">promocja</span>' : ''}${(() => { const x = oszczSpiz(id); return x >= 1 ? `<span class="spiz-plak">🥫 −${zl(x)}</span>` : ''; })()}
         <div><b>${esc(r.nazwa)}</b><small>${r.czas} min · ★ ${ocena(r)} · ok. ${zl(k.suma)}</small></div></button>
       ${serce(id)}<button class="info" data-przepis="${esc(id)}" aria-label="Przepis">ⓘ</button></div>`;
 }
@@ -291,7 +483,7 @@ function renderZakupy() {
 }
 function wierszProduktu(p, odh, hint = new Set()) {
   const z = p.zrodlo, cena = S.ceny?.[p.k], podp = !p.dom && !odh[p.k] && hint.has(p.k);
-  const zr = p.dom ? '🏠 mam w domu' : podp ? '🏠 w zeszłym tygodniu było w domu, potwierdź' : !z ? 'brak ceny' : z.promo
+  const zr = p.dom ? (p.zSpiz > 0 && !tyg().mam?.[p.k] ? '🥫 jest w spiżarni' : '🏠 mam w domu') : p.zSpiz > 0 && !odh[p.k] ? `🥫 w spiżarni ${fmtIlosc(p.zSpiz, p.j)}, dokup resztę${z?.promo ? ` · ${esc(z.sklep)}` : ''}` : podp ? '🏠 w zeszłym tygodniu było w domu, potwierdź' : !z ? 'brak ceny' : z.promo
     ? `${esc(z.sklep)}${z.produkt && z.produkt !== p.nazwa ? ` · ${esc(z.produkt)}` : ''}${z.war ? ` · <span class="war">${esc(z.war)}</span>` : ''}`
     : 'zwykła cena';
   return `<div class="poz${odh[p.k] ? ' zrobione' : ''}${p.dom ? ' wdomu' : ''}">
@@ -513,7 +705,7 @@ function renderUstawienia() {
 }
 
 // czyszczenie danych: tydzień albo wszystko (członkowie, ustawienia i kod zaproszenia zostają)
-const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki'];
+const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki', 'spizarnia', 'oceny'];
 function wyczysc(co) {
   if (co === 'tydzien') store.ustaw(`tyg/${D0.start}`, null);
   else for (const k of CZYSC_WSZYSTKO) store.ustaw(k, null);
@@ -554,7 +746,7 @@ async function dodajZdjecie(id, plik) {
     await store.zapiszPlik(`zd_${fid}`, url);
     store.ustaw(`zdj/${fid}`, { danie: id, autor: store.uid || 'lokalnie', data: new Date().toISOString().slice(0, 10), ts: Date.now() });
     if (ust().zdjAi?.[id]) store.ustaw(`ust/zdjAi/${id}`, null);
-    toast('Dodano zdjęcie'); if (!$('#arkusz').hidden) otworzPrzepis(id);
+    toast('Dodano zdjęcie'); if (!$('#arkusz').hidden) otworzPrzepis(id); renderGotuj();
   } catch (e) { console.error(e); toast('Nie udało się zapisać zdjęcia: ' + (e.message || e)); }
 }
 
@@ -586,7 +778,7 @@ function arkuszUsunParagon(id) {
 }
 function usunParagon(id) {
   const p = S.paragony?.[id]; if (!p) return;
-  for (const k of p.odh || []) if (S.tyg?.[p.tydz || D0.start]?.odh?.[k]) store.ustaw(`tyg/${p.tydz || D0.start}/odh/${k}`, null);
+  for (const k of p.odh || []) if (S.tyg?.[p.tydz || D0.start]?.odh?.[k]) { if ((p.tydz || D0.start) === D0.start) odhacz(k, false); else store.ustaw(`tyg/${p.tydz}/odh/${k}`, null); }
   for (let i = 0; i < (p.strony || 0); i++) store.usunPlik(`par_${id}_${i}`);
   store.ustaw(`skarbonka/wpisy/p_${id}`, null);
   store.ustaw(`paragony/${id}`, null);
@@ -599,7 +791,8 @@ function otworzPrzepis(id) {
     ${imgDania(id, 'zdj')}<div class="wn">
     <div class="typ" style="color:var(--zielony2);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase">${r.typ === 'zupa' ? 'Zupa' : 'Drugie danie'}</div>
     <h2>${esc(r.nazwa)} ${serce(id)}</h2>
-    <div class="drobne">${r.czas} min · ${porcjeTxt(u)} · ★ ${ocena(r)} · ok. ${zl(k.suma)} (zużyjesz ok. ${zl(k.zuzyte)})</div>
+    <div class="drobne">${r.czas} min · ${porcjeTxt(u)} · ★ ${ocena(r)} · ok. ${zl(k.suma)} (zużyjesz ok. ${zl(k.zuzyte)})${S.oceny?.[id] ? ` · ${S.oceny[id].o > 0 ? '👍 smakowało' : '👎 nie smakowało'}` : ''}</div>
+    <button class="btn glowny g-wejdz" data-gotuj="${esc(id)}">👩‍🍳 Gotuj krok po kroku</button>
     <h3>Składniki</h3><ul>${Object.entries(r.skl).map(([s, v]) => {
       const sk = D.skladniki[s], q = v * u.osoby * u.porcje, nat = sk?.j === 'g' && sk?.naturalne && q >= sk.naturalne[0] * 0.75 ? ` (${naturalna(sk.naturalne, q)})` : '';
       return `<li>${esc(sk?.nazwa || s)}: ${fmtIlosc(q, sk?.j || 'g')}${nat}</li>`;
@@ -635,7 +828,7 @@ const odswiezArkusz = () => { const p = $('#arkusz .panel'); if (p && p.getAttri
 function render() {
   if (!D) return;
   const y = scrollY;
-  $('#ekran').innerHTML = { jadlospis: renderJadlospis, zakupy: renderZakupy, napoje: renderNapoje, skarbonka: renderSkarbonka, przepisy: renderPrzepisy, paragony: renderParagony }[tab]();
+  $('#ekran').innerHTML = { jadlospis: renderJadlospis, zakupy: renderZakupy, napoje: renderNapoje, skarbonka: renderSkarbonka, spizarnia: renderSpizarnia, przepisy: renderPrzepisy, paragony: renderParagony }[tab]();
   document.querySelectorAll('.dol button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   scrollTo(0, y);
   zaladujPliki();
@@ -743,7 +936,11 @@ function zapiszParagon() {
     if (p.skladnik && !p.znany) store.ustaw(`slownik/${bezpiecznyKlucz(normalizuj(p.nazwa))}`, p.skladnik);
     if (p.skladnik && D.skladniki[p.skladnik]) {
       store.ustaw(`ceny/${p.skladnik}`, { cena: +p.doZaplaty || 0, ilosc: +p.ilosc || 1, nazwa: p.nazwa, data: wer.data, sklep: wer.sklep });
-      if (naLiscie.has(p.skladnik) && !tyg().odh?.[p.skladnik]) { store.ustaw(P(`odh/${p.skladnik}`), true); if (tyg().mam?.[p.skladnik]) store.ustaw(P(`mam/${p.skladnik}`), null); odh++; odhP.add(p.skladnik); }
+      if (naLiscie.has(p.skladnik) && !tyg().odh?.[p.skladnik]) { odhacz(p.skladnik, true); odh++; odhP.add(p.skladnik); }
+      else if (!naLiscie.has(p.skladnik) && !BEZ_ILOSCI.has(p.skladnik)) {   // spoza listy: też do spiżarni (ilość z opakowania)
+        const sk = D.skladniki[p.skladnik], op = sk.zr.length ? Math.min(...sk.zr.map(z => z.opak)) : 0, cur = SPIZ()[p.skladnik];
+        if (op && cur !== true) store.ustaw(`spizarnia/${p.skladnik}`, zaokr((+cur || 0) + op * (+p.ilosc >= 1 && +p.ilosc < 20 ? Math.round(+p.ilosc) : 1)));
+      } else if (!naLiscie.has(p.skladnik)) store.ustaw(`spizarnia/${p.skladnik}`, true);
     }
   }
   if (odhP.size) store.ustaw(`paragony/${id}/odh`, [...odhP]);
@@ -826,8 +1023,26 @@ document.addEventListener('click', async e => {
   if (d.usun === 'extra') { const x = wybor()[dzien].x.filter((_, i) => i !== +d.i); ustawWybor(dzien, 'x', x.length ? x : null); return; }
   if ('dopelnij' in d) { dopelnij(); return; }
   if (d.porcje) { store.ustaw('ust/porcje', +d.porcje); return; }
-  if (d.odh) { const on = !tyg().odh?.[d.odh]; store.ustaw(P(`odh/${d.odh}`), on || null); if (on && tyg().mam?.[d.odh]) store.ustaw(P(`mam/${d.odh}`), null); return; }
-  if (d.mam) { const on = !tyg().mam?.[d.mam]; store.ustaw(P(`mam/${d.mam}`), on || null); if (on && tyg().odh?.[d.mam]) store.ustaw(P(`odh/${d.mam}`), null); return; }
+  if (d.odh) { odhacz(d.odh, !tyg().odh?.[d.odh]); return; }
+  if (d.mam) { przelaczMam(d.mam); return; }
+  if (d.spiz) { arkuszSpiz(d.spiz); return; }
+  if ('spizdodaj' in d) { arkuszDodajSpiz(); return; }
+  if (d.spiznowy) { const v = domyslnaIlosc(d.spiznowy); store.ustaw(`spizarnia/${d.spiznowy}`, v); toast(`${D.skladniki[d.spiznowy].nazwa}: na półce`); arkuszSpiz(d.spiznowy); return; }
+  if (d.spizzm) { const i = $('[data-spizq]'); i.value = zaokr(Math.max(0, (parseFloat(i.value) || 0) + +d.spizzm)); return; }
+  if (d.spizzapisz) { const v = parseFloat(($('[data-spizq]').value || '').replace(',', '.')) || 0; store.ustaw(`spizarnia/${d.spizzapisz}`, v > 0 ? zaokr(v) : null); zamknijArkusz(); return; }
+  if (d.spizustaw) { store.ustaw(`spizarnia/${d.spizustaw}`, d.wart === 'true' ? true : null); zamknijArkusz(); return; }
+  if (d.gotuj) { otworzGotowanie(d.gotuj); return; }
+  if ('gzamknij' in d) { zamknijGotowanie(); return; }
+  if (d.gkrok) { krokGotowania(+d.gkrok); return; }
+  if (d.gskl) { gt.skl.has(d.gskl) ? gt.skl.delete(d.gskl) : gt.skl.add(d.gskl); renderGotuj(); return; }
+  if (d.minutnik) { dodajMinutnik(+d.minutnik, d.opis); toast(`Minutnik ${d.minutnik} min włączony`); return; }
+  if (d.minusun) { usunMinutnik(d.minusun); return; }
+  if (d.gocena) {
+    const o = +d.gocena; gt.ocena = gt.ocena === o ? 0 : o;
+    store.ustaw(`oceny/${gt.id}`, gt.ocena ? { o: gt.ocena, ts: Date.now() } : null);
+    if (gt.ocena === 1 && !ulub(gt.id)) { store.ustaw(`ulubione/${gt.id}`, true); toast('♥ Dodano do ulubionych'); }
+    renderGotuj(); return;
+  }
   if (d.napoj) { zmienNapoj(d.napoj, +d.zm); return; }
   if (d.zach) {
     const z = D.zachcianki.find(x => x.id === d.zach); if (!z) return;
@@ -881,6 +1096,7 @@ document.addEventListener('click', async e => {
 
 let szukajTimer;
 document.addEventListener('input', e => {
+  if ('spizszukaj' in e.target.dataset) { $('#spiz-lista').innerHTML = listaDoDodania(e.target.value); return; }
   if (!('szukaj' in e.target.dataset)) return;
   wyb.q = e.target.value; clearTimeout(szukajTimer); szukajTimer = setTimeout(odswiezListyWyboru, 150);
 });
@@ -894,7 +1110,10 @@ document.addEventListener('change', e => {
   if (d.poz) { const p = wer.pozycje[+d.poz]; p[d.pole] = d.pole === 'doZaplaty' ? parseFloat(t.value.replace(',', '.')) || 0 : t.value; render(); return; }
   if (d.wer) { wer[d.wer] = d.wer === 'sumaPln' ? (t.value === '' ? null : parseFloat(t.value)) : t.value; render(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#arkusz').hidden) zamknijArkusz(); });
+document.addEventListener('keydown', e => {
+  if (gt && $('#arkusz').hidden) { if (e.key === 'ArrowRight') krokGotowania(1); else if (e.key === 'ArrowLeft') krokGotowania(-1); else if (e.key === 'Escape') zamknijGotowanie(); return; }
+  if (e.key === 'Escape' && !$('#arkusz').hidden) zamknijArkusz();
+});
 
 // ---------- start ----------
 let ostatnieSklepy = '';
@@ -915,9 +1134,10 @@ async function start() {
   });
   await store.start();
   const q = new URLSearchParams(location.search);
-  if (['jadlospis', 'zakupy', 'napoje', 'skarbonka', 'przepisy', 'paragony'].includes(q.get('tab'))) { tab = q.get('tab'); render(); }
+  if (['jadlospis', 'zakupy', 'spizarnia', 'napoje', 'skarbonka', 'przepisy', 'paragony'].includes(q.get('tab'))) { tab = q.get('tab'); render(); }
   if (q.has('wybor')) zacznijWybor();
   if (q.get('przepis') && D.dania[q.get('przepis')]) otworzPrzepis(q.get('przepis'));
+  if (q.get('gotuj') && D.dania[q.get('gotuj')]) otworzGotowanie(q.get('gotuj'));
   const kod = q.get('dolacz');
   if (kod && store.polaczony && confirm(`Dołączyć do wspólnego jadłospisu (kod ${kod})? Twoje obecne dane na tym urządzeniu zostaną zastąpione wspólnymi.`)) {
     try { await store.dolacz(kod); toast('Dołączono do gospodarstwa'); } catch (er) { toast(er.message); }

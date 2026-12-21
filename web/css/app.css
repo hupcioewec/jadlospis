@@ -271,3 +271,81 @@ img.nasze{object-fit:cover;background:var(--jasny)}
 /* zastępczy obrazek dania (zanim dojdzie zdjęcie AI) */
 .zast{background:radial-gradient(circle at 50% 45%,#fff 0 28%,transparent 29%),linear-gradient(135deg,#F9DCD0,#FFF3E0 60%,#FBE3DC);font-size:46px;text-shadow:0 3px 8px rgba(0,0,0,.12)}
 .danie .foto .zast{width:100%;height:100%;min-height:118px}
+/* ---------- nawigacja: 6 zakładek ---------- */
+.dol .ik{padding:4px 9px}
+.dol button{font-size:10.5px}
+
+/* ---------- spiżarnia: drewniany regał ---------- */
+.spiz-wartosc{margin:-4px 0 10px}
+.regal{position:relative;border-radius:18px;padding:12px 12px 4px;
+  background:linear-gradient(90deg,#8A5A32 0 12px,transparent 12px calc(100% - 12px),#8A5A32 calc(100% - 12px)),
+    linear-gradient(#F4E1C6,#EED5B2);
+  box-shadow:inset 0 0 0 3px #6E4424,0 10px 26px rgba(80,40,10,.18)}
+.regal::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;border-radius:18px 18px 0 0;background:linear-gradient(#9C6A3E,#7A4B26)}
+.polka{position:relative;margin:10px 8px 0}
+.tabliczka{display:inline-block;margin:6px 0 2px;padding:4px 12px;font-size:13px;font-weight:800;color:#5B3416;background:#FFF3E0;border-radius:8px;border:1.5px solid #C99A6B;box-shadow:0 2px 0 #C99A6B;transform:rotate(-1deg)}
+.deski{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));grid-auto-rows:118px;gap:0 6px;padding:0 4px;
+  background:repeating-linear-gradient(to bottom,transparent 0 104px,#B07A47 104px 110px,#8C5A2E 110px 114px,rgba(80,40,10,.18) 114px 118px)}
+.sloik{border:0;background:none;padding:6px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:104px;gap:3px;min-width:0;transition:transform .15s}
+.sloik:active{transform:translateY(-3px)}
+.sloik img.ikp,.sloik .zast.ikp{width:54px;height:54px;object-fit:contain;mix-blend-mode:multiply;filter:drop-shadow(0 3px 2px rgba(80,40,10,.25));border-radius:10px}
+.sloik .zast.ikp{font-size:30px;background:none;text-shadow:none}
+.metka{display:block;max-width:100%;font-size:10.5px;line-height:1.2;font-weight:600;color:#4A2C14;background:#FFFDF8;border:1px solid #E2C49F;border-radius:6px;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 0 rgba(80,40,10,.15)}
+.metka b{display:block;font-weight:800;color:var(--zielony2)}
+.pusta-polka{grid-column:1/-1;align-self:end;margin:0 0 22px;text-align:center;font-size:13px;font-style:italic;color:#A07B58}
+.spiz-gl{display:flex;gap:14px;align-items:center;margin:8px 0 14px}
+.spiz-gl img.ikp,.spiz-gl .zast.ikp{width:72px;height:72px;object-fit:contain;border-radius:16px;background:var(--tlo)}
+.spiz-gl h2{margin:0}
+.spiz-il{display:flex;gap:8px;align-items:center;margin:6px 0}
+.spiz-il input{flex:1;min-width:0;text-align:center;font-size:22px;font-weight:800;border:1.5px solid var(--linia);border-radius:14px;padding:10px}
+.pole-szukaj{width:100%;border:1.5px solid var(--linia);border-radius:14px;padding:12px 14px;font-size:16px;margin:6px 0 10px}
+.lista-skl{display:flex;flex-direction:column;gap:6px}
+.wiersz-skl{display:flex;align-items:center;gap:12px;border:0;background:var(--tlo);border-radius:14px;padding:6px 14px 6px 6px;text-align:left}
+.wiersz-skl img.ikp,.wiersz-skl .zast.ikp{width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;font-size:22px}
+.wiersz-skl span{flex:1;font-weight:600}
+.wiersz-skl b{font-size:22px;color:var(--zielony)}
+.spiz-plak{position:absolute;left:8px;bottom:8px;background:#2E7D4F;color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:99px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.kafel-klik{position:relative}
+
+/* ---------- tryb gotowania ---------- */
+body.gotuje{overflow:hidden}
+.gotuj{position:fixed;inset:0;z-index:30;background:var(--tlo);display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.g-gora{display:flex;align-items:center;gap:12px;padding:12px 16px 8px}
+.g-gora b{flex:1;font-size:16px;line-height:1.2}
+.g-gora span{font-weight:700;color:var(--szary)}
+.g-pasek{height:6px;margin:0 16px;border-radius:99px;background:var(--linia);overflow:hidden}
+.g-pasek i{display:block;height:100%;background:var(--zielony);transition:width .25s}
+.g-minutniki{display:flex;flex-direction:column;gap:6px;padding:8px 16px 0}
+.g-min{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:6px 6px 6px 14px;box-shadow:var(--cien)}
+.g-min span{flex:1;font-weight:600;font-size:14px}
+.g-min b{font-size:20px;font-variant-numeric:tabular-nums}
+.g-min.dzwoni{background:var(--zielony);color:#fff;animation:mruga 1s infinite}
+.g-min.dzwoni .ikbtn{background:#fff}
+@keyframes mruga{50%{opacity:.75}}
+.g-srodek{flex:1;overflow:auto;padding:16px 22px}
+.g-nr{font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--zielony2)}
+.g-krok{font-size:27px;line-height:1.35;font-weight:600;margin:12px 0 22px}
+.g-start{width:100%;margin-top:8px;background:#fff;border:2px solid var(--zielony);color:var(--zielony2);font-size:17px}
+.g-tytul{font-size:28px;margin:4px 0}
+.g-pod{color:var(--szary);margin:0 0 12px}
+.g-skl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.g-skl button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:#fff;border-radius:16px;padding:8px 14px 8px 10px;text-align:left;font-size:17px;box-shadow:var(--cien)}
+.g-skl button.on{opacity:.55}
+.g-skl button.on .g-nz{text-decoration:line-through}
+.g-ok{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid var(--linia);display:grid;place-items:center;font-weight:800;color:#fff}
+.g-skl button.on .g-ok{background:var(--ok);border-color:var(--ok)}
+.g-skl img.ikp,.g-skl .zast.ikp{width:40px;height:40px;object-fit:contain;mix-blend-mode:multiply;font-size:22px;background:none}
+.g-nz{flex:1;font-weight:600}
+.g-skl b{white-space:nowrap}
+.g-dol{display:flex;gap:10px;padding:10px 16px 14px}
+.g-strz{border:0;border-radius:99px;min-height:64px;font-size:22px;font-weight:800;background:#fff;min-width:72px;box-shadow:var(--cien)}
+.g-strz.glowny{flex:1;background:var(--zielony);color:#fff}
+.g-strz:disabled{opacity:.35}
+.g-koniec{text-align:center;padding-top:20px}
+.g-emoji{font-size:72px}
+.g-ocena{display:flex;justify-content:center;gap:18px;margin:6px 0 16px}
+.g-ocena button{width:84px;height:84px;border-radius:50%;border:2px solid var(--linia);background:#fff;font-size:40px}
+.g-ocena button.on{border-color:var(--zielony);background:var(--pom);transform:scale(1.06)}
+.g-foto{display:block;margin:6px auto 10px;max-width:320px;background:#fff;border:2px solid var(--zielony);color:var(--zielony2)}
+.g-wejdz{display:block;width:100%;margin:12px 0 4px;font-size:16px}
+.gotuj[hidden]{display:none}
