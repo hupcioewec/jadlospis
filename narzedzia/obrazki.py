@@ -79,6 +79,7 @@ PRODUKTY = {
     "sos_sojowy": "bottle of soy sauce", "szpinak": "one small white bowl filled with fresh spinach leaves", "tofu": "block of tofu",
     "tortilla": "stack of tortilla wraps", "twarog": "block of white farmer cheese", "ziemniaki": "potatoes",
     "kalafior": "white cauliflower head", "majonez": "small glass jar of white mayonnaise without label", "salata": "fresh green butterhead lettuce head",
+    "bulion": "small white ceramic bowl of clear golden vegetable broth soup with a few carrot slices and parsley, two crumbly yellow stock cubes beside it, no text no logo",
     "por": "one whole leek vegetable, long white stalk with dark green leaves, lying diagonally", "wloszczyzna": "bunch of soup vegetables carrot parsley root celery and leek",
     "kuskus": "bowl of dry couscous grains", "kasza_jaglana": "bowl of yellow millet grains", "kasza_peczak": "small bowl of dry pearl barley groats, light beige round grains",
     "bataty": "two sweet potatoes", "baklazan": "purple eggplant", "groszek": "bowl of green peas",

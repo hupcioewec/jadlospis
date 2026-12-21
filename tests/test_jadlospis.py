@@ -221,3 +221,13 @@ def test_dane_apki_kompletne():
     assert not braki, braki
     miesne = {"piers_kurczaka", "udka_kurczaka", "mielone", "karkowka", "schab", "boczek", "kielbasa", "parowki", "szynka", "losos", "ryba_biala", "tunczyk"}
     assert not [k for k, v in d["dania"].items() if set(v["skl"]) & miesne]
+
+
+def test_kroki_przepisow_maja_skladniki():
+    """Każdy produkt wspomniany w krokach (bulion, śmietana, cytryna…) jest w składnikach dania."""
+    import importlib.util
+    sciezka = Path(__file__).resolve().parents[1] / "narzedzia" / "audyt_przepisow.py"
+    spec = importlib.util.spec_from_file_location("audyt_przepisow", sciezka); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    dane = json.loads((Path(__file__).resolve().parents[1] / "web" / "dane" / "tydzien.json").read_text(encoding="utf-8"))
+    braki = {i: m.braki(d["skl"], d["kroki"]) for i, d in dane["dania"].items()}
+    assert not {i: b for i, b in braki.items() if b}

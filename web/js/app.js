@@ -168,7 +168,7 @@ const POLKI = [['lodowka', '🧊 Lodówka'], ['warzywa', '🥕 Warzywa i owoce']
 function polkaDla(k) {
   if (k.startsWith('w_')) return S.wlasne?.[k]?.polka || 'suche';
   const g = D.skladniki[k]?.grupa;
-  if (BEZ_ILOSCI.has(k)) return 'przyprawy';
+  if (BEZ_ILOSCI.has(k) || k === 'bulion') return 'przyprawy';
   if (g === 'Owoce i warzywa') return 'warzywa';
   if (g === 'Nabiał i jajka' || g === 'Mrożonki') return 'lodowka';
   return 'suche';

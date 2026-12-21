@@ -92,7 +92,7 @@ export function listaZakupow(dane, wybor, osoby, porcje, mam = {}, zapas = {}) {
 
 export const SPIZARNIA = new Set(['olej', 'przyprawy', 'cukier', 'maka', 'sos_sojowy', 'miod', 'bulka_tarta', 'majonez']);
 /** Produkty, przy których w spiżarni liczy się tylko „mam / nie mam” (bez ilości). */
-export const BEZ_ILOSCI = new Set([...SPIZARNIA, 'sol', 'ocet', 'koncentrat', 'bulion', 'czosnek_granulowany', 'przyprawy']);
+export const BEZ_ILOSCI = new Set([...SPIZARNIA, 'sol', 'ocet', 'koncentrat', 'czosnek_granulowany', 'przyprawy']);
 /** Najniższa cena za jednostkę (g/ml/szt) składnika. */
 export const cenaJedn = sk => Math.min(...(sk?.zr || []).map(z => z.cena / z.opak).concat([Infinity]));
 /** Ile mniej trzeba wydać na danie dzięki spiżarni: spiz = { klucz: ilość | true }. */

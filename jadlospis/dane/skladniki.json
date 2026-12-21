@@ -79,6 +79,7 @@
     {"klucz": "pesto", "nazwa": "Pesto (słoik)", "jednostka": "g", "cena_bazowa": 42.0, "opakowanie": 190, "kategoria": "sucha spiżarnia", "slowa": ["pesto"], "wyklucz": []},
     {"klucz": "gnocchi", "nazwa": "Gnocchi", "jednostka": "g", "cena_bazowa": 14.0, "opakowanie": 500, "kategoria": "sucha spiżarnia", "slowa": ["gnocchi"], "wyklucz": ["sos", "danie"]},
     {"klucz": "bulki", "nazwa": "Bułki do burgerów", "jednostka": "szt", "cena_bazowa": 1.3, "opakowanie": 4, "kategoria": "pieczywo", "g_na_szt": 75, "slowa": ["bulki hamburger", "bulka hamburger", "bulki burger", "bulki do burger"], "wyklucz": []},
-    {"klucz": "ciasto_francuskie", "nazwa": "Ciasto francuskie", "jednostka": "g", "cena_bazowa": 22.0, "opakowanie": 275, "kategoria": "nabiał", "slowa": ["ciasto francuskie"], "wyklucz": ["z nadzien", "rogal", "slimak"]}
+    {"klucz": "ciasto_francuskie", "nazwa": "Ciasto francuskie", "jednostka": "g", "cena_bazowa": 22.0, "opakowanie": 275, "kategoria": "nabiał", "slowa": ["ciasto francuskie"], "wyklucz": ["z nadzien", "rogal", "slimak"]},
+    {"klucz": "bulion", "nazwa": "Bulion warzywny (kostki)", "jednostka": "szt", "cena_bazowa": 0.45, "opakowanie": 8, "kategoria": "spiżarnia", "na_wage": false, "slowa": ["bulion warzyw", "kostki warzyw", "kostka warzyw", "rosol warzyw", "bulion jarzyn", "kostki jarzyn"], "wyklucz": ["drob", "wolow", "kurcz", "wiepr", "grzyb", "rosol z kury"]}
   ]
 }
