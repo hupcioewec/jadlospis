@@ -406,3 +406,10 @@ body.gotuje{overflow:hidden}
 .arkusz.u-gory .zamknij{top:10px}
 .arkusz.u-gory .wn>h2:first-child{margin-top:12px}
 .arkusz.u-gory .pole-szukaj[data-spizszukaj]{position:sticky;top:0;z-index:3;box-shadow:0 6px 10px -6px rgba(0,0,0,.15)}
+.emoji-wyb .dod{border-style:dashed;font-size:18px;display:grid;place-items:center;height:44px;border-radius:12px;border:1.5px dashed var(--linia);background:#fff;cursor:pointer}
+.emoji-wyb .moja{background:#fffbe9}
+.emoji-wyb .foto{padding:2px;overflow:hidden}.emoji-wyb .foto img{width:100%;height:100%;object-fit:cover;border-radius:9px}
+.emoji-wyb button{-webkit-touch-callout:none;user-select:none}
+.emoji-wlasna input{width:100%;font-size:22px;padding:10px 12px;border-radius:14px;border:1.5px solid var(--zielony)}
+img.ikp[src^="data:"]{border-radius:12px;mix-blend-mode:normal}
+.emoji-wyb .dod{font-size:15px;white-space:nowrap;letter-spacing:-2px}

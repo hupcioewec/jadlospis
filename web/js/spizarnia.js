@@ -90,3 +90,16 @@ export function metkaNapoju(v) {
 }
 /** Ile sztuk napoju łącznie. */
 export const sztukNapoju = v => !v ? 0 : v === true ? 1 : typeof v === 'number' ? v : Object.values(v).reduce((a, n) => a + (+n || 0), 0);
+
+// ---------- własne emoji ----------
+const RE_EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+/** Pierwsze emoji z wpisanego tekstu (cały grafem: z ZWJ, odcieniem skóry, flagą), albo null. */
+export function pierwszeEmoji(tekst) {
+  const s = String(tekst || '').trim(); if (!s) return null;
+  const grafemy = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? [...new Intl.Segmenter('pl', { granularity: 'grapheme' }).segment(s)].map(x => x.segment)
+    : s.match(/(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|.)/gu) || [];
+  return grafemy.find(g => RE_EMOJI.test(g)) || null;
+}
+/** Lista proponowanych własnych emoji: nowe na początek, bez powtórek, najwyżej 24. */
+export const dodajDoListyEmoji = (lista, e) => [e, ...(Array.isArray(lista) ? lista : Object.values(lista || {})).filter(x => x && x !== e)].slice(0, 24);

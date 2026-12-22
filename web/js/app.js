@@ -1,6 +1,6 @@
 import { Store, bezpiecznyKlucz } from './store.js';
 import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej, BEZ_ILOSCI, cenaJedn, oszczednoscSpizarni } from './koszty.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, RODZAJE_NAPOJOW, POJEMNOSCI, rodzajNapoju, pojemnoscZNazwy, fmtPoj, metkaNapoju, sztukNapoju } from './spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, pierwszeEmoji, dodajDoListyEmoji, RODZAJE_NAPOJOW, POJEMNOSCI, rodzajNapoju, pojemnoscZNazwy, fmtPoj, metkaNapoju, sztukNapoju } from './spizarnia.js';
 import { czasyKroku, fmtCzas, minutniki, dodajMinutnik, usunMinutnik, ustawPowiadamianie, nieGasEkranu } from './gotowanie.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
@@ -126,6 +126,7 @@ function arkuszNapoj(k) {
     <div class="spiz-il"><input id="poj-inna" type="text" inputmode="decimal" placeholder="np. 0,75 l albo 250 ml" data-pojinna>
       <button class="btn" data-pojdodaj="${esc(k)}">Dodaj</button></div>
     ${sztukNapoju(v) ? sekcjaWaznosci(k) + `<div class="przyciski"><button class="btn uwaga" data-spizustaw="${esc(k)}" data-wart="null">🗑️ Usuń z półki</button></div>` : ''}
+    <div class="przyciski"><button class="btn" data-wlasnyedytuj="${esc(k)}">✏️ Zmień nazwę lub ikonkę</button></div>
     <div class="przyciski"><button class="btn" data-wlusun="${esc(k)}">Usuń z naszych produktów</button></div>
   </div></div>`);
 }
@@ -281,7 +282,31 @@ function listaPodstawowa(s, pas, n, q, pomin = new Set()) {
   return [...l, ...nap].join('');
 }
 const EMOJI_WL = ['🫙', '🥫', '📦', '🧀', '🥛', '🍎', '🥕', '🥬', '🍞', '🍝', '🌾', '🧂', '🫒', '🍯', '🍫', '🍪', '🥜', '🧈', '🍅', '🥚'];
+const wlasneEmoji = () => Array.isArray(S.wlasne_emoji) ? S.wlasne_emoji : Object.values(S.wlasne_emoji || {});
+let wlFoto = null, wlWybrano = false;   // zdjęcie jako ikonka (data URL) i czy ikonkę wybrano ręcznie
+function siatkaEmoji(wybrane, foto) {
+  const moje = wlasneEmoji(), lista = [...moje, ...EMOJI_WL.filter(e => !moje.includes(e))];
+  const fotoOn = foto && foto.startsWith('data:');
+  return (fotoOn ? `<button class="on foto" data-wlfotowyb aria-label="Wasze zdjęcie"><img src="${esc(foto)}" alt=""></button>` : '')
+    + lista.map(e => `<button class="${!fotoOn && e === wybrane ? 'on' : ''}${moje.includes(e) ? ' moja' : ''}" data-wlemoji="${esc(e)}" aria-label="Ikonka ${esc(e)}${moje.includes(e) ? ' (wasza; przytrzymaj, żeby usunąć)' : ''}">${esc(e)}</button>`).join('')
+    + `<button class="dod" data-wlemojinowa aria-label="Własna emotka z klawiatury">＋🙂</button>`
+    + `<label class="dod" aria-label="Zdjęcie jako ikonka">📷<input type="file" accept="image/*" data-wlfoto hidden></label>`;
+}
+/** Zdjęcie → kwadratowa miniatura 160 px (JPEG ~10 KB) na ikonkę produktu. */
+async function ikonaZeZdjecia(plik) {
+  const bmp = await createImageBitmap(plik, { imageOrientation: 'from-image' }), b = Math.min(bmp.width, bmp.height), N = 160;
+  const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, N, N); x.drawImage(bmp, (bmp.width - b) / 2, (bmp.height - b) / 2, b, b, 0, 0, N, N); bmp.close?.();
+  let q = 0.8, url = c.toDataURL('image/jpeg', q); while (url.length > 16000 && q > 0.4) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  return url;
+}
+function wybierzEmoji(e) {
+  store.ustaw('wlasne_emoji', dodajDoListyEmoji(wlasneEmoji(), e));
+  wlFoto = null; wlWybrano = true;
+  const s = $('[data-emojisiatka]'); if (s) s.innerHTML = siatkaEmoji(e);
+}
 function arkuszWlasny(k, nazwa = '') {
+  wlFoto = null; wlWybrano = false;
   const w = k ? S.wlasne?.[k] : null, z = zgadnijWlasny(nazwa);
   const st = w ? { nazwa: w.nazwa, polka: w.polka, emoji: w.emoji, j: w.j || '' } : { nazwa, polka: z.polka, emoji: z.emoji, j: 'szt' };
   const v = k ? SPIZ()[k] : null, n = normTxt(st.nazwa);
@@ -299,7 +324,9 @@ function arkuszWlasny(k, nazwa = '') {
     <label class="drobne">Półka</label>
     <div class="chipsy zawijaj" role="radiogroup">${POLKI.map(([id, tx]) => `<button class="chip${st.polka === id ? ' on' : ''}" data-wlpolka="${id}" aria-pressed="${st.polka === id}">${tx}</button>`).join('')}</div>
     <label class="drobne">Ikonka</label>
-    <div class="emoji-wyb">${EMOJI_WL.map(e => `<button class="${e === st.emoji ? 'on' : ''}" data-wlemoji="${e}" aria-label="Ikonka ${e}">${e}</button>`).join('')}</div>
+    <div class="emoji-wyb" data-emojisiatka>${siatkaEmoji(st.emoji, w?.img)}</div>
+    <div class="emoji-wlasna" data-emojipole hidden><input type="text" inputmode="text" enterkeyhint="done" autocomplete="off" data-wlemojiinput aria-label="Wpisz emoji z klawiatury" placeholder="Wpisz emoji z klawiatury 😀">
+      <p class="drobne">Przełącz klawiaturę na emotki (🙂) i stuknij jedną. Zostanie w propozycjach na obu telefonach; przytrzymaj ją, żeby usunąć.</p></div>
     <div class="przyciski"><button class="btn glowny" data-wlzapisz="${esc(k || '')}">${w ? 'Zapisz' : 'Postaw na półce'}</button></div>
     ${w ? `<div class="przyciski"><button class="btn uwaga" data-wlusun="${esc(k)}">🗑️ Usuń ten produkt całkiem</button></div>` : ''}
   </div></div>`);
@@ -309,17 +336,19 @@ function zapiszWlasny(k) {
   const nazwa = ($('[data-wlnazwa]').value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   if (!nazwa) { toast('Wpisz nazwę produktu'); $('[data-wlnazwa]').focus(); return; }
   const polka = $('[data-wlpolka].on')?.dataset.wlpolka || 'suche', emoji = $('[data-wlemoji].on')?.dataset.wlemoji || '🫙';
-  if (k) { store.ustaw(`wlasne/${k}`, { ...S.wlasne[k], nazwa, polka, emoji }); arkuszSpiz(k); return; }
+  const ik = wlWybrano ? { emoji, img: wlFoto || null } : { emoji };   // ręcznie wybrana ikonka zastępuje domyślny obrazek
+  if (k) { store.ustaw(`wlasne/${k}`, { ...S.wlasne[k], nazwa, polka, ...ik }); arkuszSpiz(k); return; }
   // ten sam własny produkt już był: nie dublujemy
   const juz = Object.entries(S.wlasne || {}).find(([, w]) => normTxt(w.nazwa) === normTxt(nazwa));
   const jd = $('[data-wljedn]').value, il = parseFloat(($('[data-wlilosc]').value || '').replace(',', '.')) || 0;
   const j = { szt: 'szt', g: 'g', kg: 'g', ml: 'ml', l: 'ml' }[jd] || null, mn = jd === 'kg' || jd === 'l' ? 1000 : 1;
   if (polka === 'napoje' && !juz) { const r = rodzajDla(nazwa), mlF = pojemnoscZNazwy(nazwa);
-    if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka, emoji, img: r.img, j: 'poj', dodano: Date.now() });
+    if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka, emoji, img: r.img, j: 'poj', dodano: Date.now(), ...(wlWybrano ? ik : {}) });
+    else if (wlWybrano) store.ustaw(`wlasne/${r.k}`, { ...S.wlasne[r.k], ...ik });
     if (mlF) napojDoSpiz({ nazwa }, Math.max(1, Math.round(il) || 1), mlF);
     arkuszNapoj(r.k); return; }
   const nk = juz?.[0] || `w_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-  store.ustaw(`wlasne/${nk}`, { nazwa, polka, emoji, j, dodano: Date.now(), ...(polka === 'napoje' && !juz ? { img: ikonaNapoju(nazwa) } : {}) });
+  store.ustaw(`wlasne/${nk}`, { ...(juz ? juz[1] : {}), nazwa, polka, emoji, j, dodano: juz?.[1].dodano || Date.now(), ...(polka === 'napoje' && !juz ? { img: ikonaNapoju(nazwa) } : {}), ...(wlWybrano ? ik : {}) });
   spizUstaw(nk, j ? (il > 0 ? zaokr(il * mn) : null) || true : true);
   zamknijArkusz(); toast(`${nazwa}: na półce`);
 }
@@ -889,7 +918,7 @@ function renderUstawienia() {
 }
 
 // czyszczenie danych: tydzień albo wszystko (członkowie, ustawienia i kod zaproszenia zostają)
-const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki', 'spizarnia', 'oceny', 'wlasne', 'waznosc'];
+const CZYSC_WSZYSTKO = ['tyg', 'paragony', 'slownik', 'ceny', 'ulubione', 'skarbonka', 'zdj', 'pliki', 'spizarnia', 'oceny', 'wlasne', 'waznosc', 'wlasne_emoji'];
 function wyczysc(co) {
   if (co === 'tydzien') store.ustaw(`tyg/${D0.start}`, null);
   else for (const k of CZYSC_WSZYSTKO) store.ustaw(k, null);
@@ -1262,7 +1291,8 @@ document.addEventListener('click', async e => {
   if ('wlasnynowy' in d) { arkuszWlasny(null, d.wlasnynowy); return; }
   if (d.wlasnyedytuj) { arkuszWlasny(d.wlasnyedytuj); return; }
   if (d.wlpolka) { t.parentElement.querySelectorAll('[data-wlpolka]').forEach(b => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); return; }
-  if (d.wlemoji) { t.parentElement.querySelectorAll('[data-wlemoji]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if (d.wlemoji) { if (dlugieWcisniecie) { dlugieWcisniecie = false; return; } t.parentElement.querySelectorAll('[data-wlemoji], [data-wlfotowyb]').forEach(b => b.classList.toggle('on', b === t)); wlFoto = null; wlWybrano = true; return; }
+  if ('wlemojinowa' in d) { const p = $('[data-emojipole]'); p.hidden = false; const i = p.querySelector('input'); i.value = ''; i.focus(); return; }
   if ('wlzapisz' in d) { zapiszWlasny(d.wlzapisz); return; }
   if (d.wlusun) { if (confirm(`Usunąć „${S.wlasne?.[d.wlusun]?.nazwa}” z naszych produktów? Zniknie też z półki.`)) { if (WAZN()[d.wlusun]) store.ustaw(`waznosc/${d.wlusun}`, null); spizUstaw(d.wlusun, null); store.ustaw(`wlasne/${d.wlusun}`, null); zamknijArkusz(); } return; }
   if (d.spizzm) { const i = $('[data-spizq]'); i.value = zaokr(Math.max(0, (parseFloat(i.value) || 0) + +d.spizzm)); return; }
@@ -1405,3 +1435,24 @@ async function start() {
   }
 }
 start();
+
+// ---------- własne emoji i zdjęcie jako ikonka produktu ----------
+document.addEventListener('input', e => {
+  if (!e.target.matches?.('[data-wlemojiinput]')) return;
+  const em = pierwszeEmoji(e.target.value);
+  if (em) { e.target.value = ''; $('[data-emojipole]').hidden = true; wybierzEmoji(em); toast(`${em} dodana do propozycji`); }
+  else if (/[\p{L}\p{N}]/u.test(e.target.value)) { e.target.value = ''; toast('Tu wpisz emotkę z klawiatury (🙂), nie litery'); }
+});
+document.addEventListener('change', async e => {
+  if (!e.target.matches?.('[data-wlfoto]') || !e.target.files?.[0]) return;
+  try { wlFoto = await ikonaZeZdjecia(e.target.files[0]); wlWybrano = true; const s = $('[data-emojisiatka]'); if (s) s.innerHTML = siatkaEmoji(null, wlFoto); }
+  catch { toast('Nie udało się wczytać zdjęcia'); }
+});
+let dlugieWcisniecie = false, timerWcisniecia = 0;
+function usunMojaEmoji(b) {
+  const e = b.dataset.wlemoji; dlugieWcisniecie = true;
+  if (confirm(`Usunąć ${e} z proponowanych ikonek?`)) { store.ustaw('wlasne_emoji', wlasneEmoji().filter(x => x !== e)); const s = $('[data-emojisiatka]'); if (s) s.innerHTML = siatkaEmoji($('[data-wlemoji].on')?.dataset.wlemoji); }
+}
+document.addEventListener('pointerdown', e => { const b = e.target.closest?.('.emoji-wyb .moja'); if (!b) return; dlugieWcisniecie = false; clearTimeout(timerWcisniecia); timerWcisniecia = setTimeout(() => usunMojaEmoji(b), 600); });
+['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach(ev => document.addEventListener(ev, () => clearTimeout(timerWcisniecia), true));
+document.addEventListener('contextmenu', e => { const b = e.target.closest?.('.emoji-wyb .moja'); if (b) { e.preventDefault(); clearTimeout(timerWcisniecia); if (!dlugieWcisniecie) usunMojaEmoji(b); } });
