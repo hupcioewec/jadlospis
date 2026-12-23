@@ -4,7 +4,7 @@ const normTxt = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\
 /** Zgadywanie półki i ikonki po nazwie własnego produktu. */
 export function zgadnijWlasny(nazwa) {
   const n = normTxt(nazwa);
-  const reg = [[/^(cola|pepsi|woda|sok|napoj|piwo|lemoniad|energet|oranzad|fanta|sprite|tymbark|kubus|herbata mrozona|ice tea|kompot)|\b(cola|pepsi|woda|sok|napoj|piwo|lemoniada|energetyk|oranzada)\b/, 'napoje', '🥤'], [/ser|mozzar|feta|parmez/, 'lodowka', '🧀'], [/mlek|jogurt|kefir|smietan|maslank/, 'lodowka', '🥛'], [/masl/, 'lodowka', '🧈'], [/jaj/, 'lodowka', '🥚'],
+  const reg = [[/^(cola|pepsi|woda|sok|napoj|piwo|lemoniad|energet|oranzad|fanta|sprite|tymbark|kubus|herbata mrozona|ice tea|kompot)|\b(cola|pepsi|woda|sok|napoj|piwo|lemoniada|energetyk|oranzada|dzik|tiger|oshee|4move|black|hellena|frugo|kinley|mirinda|7up|lipton|nestea|cisowianka|muszynianka|kropla|zywiec zdroj|red ?bull|monster|powerade|izotonik)\b/, 'napoje', '🥤'], [/ser|mozzar|feta|parmez/, 'lodowka', '🧀'], [/mlek|jogurt|kefir|smietan|maslank/, 'lodowka', '🥛'], [/masl/, 'lodowka', '🧈'], [/jaj/, 'lodowka', '🥚'],
     [/jabl|grusz|banan|owoc|cytry|pomarancz|winogr|sliw/, 'warzywa', '🍎'], [/pomidor/, 'warzywa', '🍅'], [/marchew|warzyw|burak|seler|pietrusz/, 'warzywa', '🥕'], [/salat|szpinak|kapust|natk|koper/, 'warzywa', '🥬'],
     [/chleb|bulk|bagiet|tortill/, 'suche', '🍞'], [/makaron|spaghet|penne/, 'suche', '🍝'], [/kasz|maka|platk|ryz|musli|otrebi/, 'suche', '🌾'], [/orzech|migdal|nasion|pestk/, 'suche', '🥜'],
     [/czekol|baton|cukierk/, 'suche', '🍫'], [/ciast|herbatnik|wafl/, 'suche', '🍪'], [/miod|dzem|konfitur|syrop/, 'przyprawy', '🍯'], [/oliw|olej|ocet/, 'przyprawy', '🫒'],
@@ -35,7 +35,7 @@ export function dniMiedzy(a, b) {
 /** Ikonka napoju (bez logo marek) po nazwie z gazetki albo paragonu. */
 export function ikonaNapoju(nazwa) {
   const n = normTxt(nazwa);
-  const r = [[/energ|tiger|monster|red ?bull|black/, 'energetyk'], [/piwo|radler|lager/, 'piwo0'], [/cola|pepsi/, 'cola'], [/herbat|ice ?tea|lipton/, 'herbata'],
+  const r = [[/energ|\bpower\b|monster|red ?bull|\bburn\b|tauryn|taurin/, 'energetyk'], [/piwo|radler|lager/, 'piwo0'], [/cola|pepsi/, 'cola'], [/herbat|ice ?tea|lipton/, 'herbata'],
     [/woda|cisowian|zywiec zdr|muszyn|nalecz/, 'woda'], [/pomarancz|orange/, 'pomaranczowy'], [/jabl/, 'sok_jablko'], [/sok|nektar|tymbark|kubus/, 'sok']];
   for (const [re, x] of r) if (re.test(n)) return `img/produkty/napoj_${x}.webp`;
   return 'img/produkty/napoj_napoj.webp';
@@ -55,15 +55,15 @@ export const RODZAJE_NAPOJOW = [
   ['pepsi_zero', 'Pepsi zero', /pepsi.*(zero|max)/, 'cola'],
   ['cola', 'Cola', /coca|\bcola\b/, 'cola'],
   ['pepsi', 'Pepsi', /pepsi/, 'cola'],
-  ['energetyk', 'Energetyk', /energ|tiger|monster|red ?bull|\bdzik\b|black/, 'energetyk'],
+  ['energetyk', 'Energetyk', /energ|\bpower\b|monster|red ?bull|\bburn\b|tauryn|taurin/, 'energetyk'],
   ['piwo0', 'Piwo 0%', /piwo|radler|lager/, 'piwo0'],
   ['herbata', 'Herbata mrożona', /herbat|ice ?tea|lipton/, 'herbata'],
   ['woda_gaz', 'Woda gazowana', /^(?!.*niegaz).*woda.*(gazowan|musuj|\bgaz\b)/, 'woda'],
   ['woda', 'Woda niegazowana', /woda|cisowian|zywiec zdr|muszyn|nalecz/, 'woda'],
-  ['sok_pomaranczowy', 'Sok pomarańczowy', /pomarancz|orange/, 'pomaranczowy'],
-  ['sok_jablkowy', 'Sok jabłkowy', /jabl/, 'sok_jablko'],
+  ['sok_pomaranczowy', 'Sok pomarańczowy', /(sok|nektar)\b.*(pomarancz|orange)|(pomarancz|orange)\w* (sok|nektar)\b/, 'pomaranczowy'],
+  ['sok_jablkowy', 'Sok jabłkowy', /(sok|nektar)\b.*jabl|jabl\w* (sok|nektar)\b/, 'sok_jablko'],
   ['sok', 'Sok / nektar', /sok|nektar|tymbark|kubus|smoothie/, 'sok'],
-  ['izotonik', 'Napój izotoniczny', /izoton|powerade|oshee/, 'napoj'],
+  ['izotonik', 'Napój izotoniczny', /izoton|isoton|powerade/, 'napoj'],
   ['gazowany', 'Napój gazowany', /oranzad|fanta|sprite|mirinda|7up|lemoniad|gazowan|tonik|tonic/, 'napoj'],
 ];
 export const POJEMNOSCI = [330, 500, 850, 1000, 1500, 2000, 2250];
@@ -103,3 +103,10 @@ export function pierwszeEmoji(tekst) {
 }
 /** Lista proponowanych własnych emoji: nowe na początek, bez powtórek, najwyżej 24. */
 export const dodajDoListyEmoji = (lista, e) => [e, ...(Array.isArray(lista) ? lista : Object.values(lista || {})).filter(x => x && x !== e)].slice(0, 24);
+/** Nazwa napoju bez pojemności, np. „Dzik pomarańcza 0,5 l” → „Dzik pomarańcza”. */
+export const nazwaBezPojemnosci = nazwa => String(nazwa).replace(/(\d+(?:[.,]\d+)?)\s*(ml|l)\b/ig, '').replace(/\s+/g, ' ').trim();
+/** Wpisany ręcznie napój: rodzaj z listy tylko, gdy nazwa to dokładnie ten rodzaj (np. „Cola zero”); inaczej null = własny rodzaj. */
+export function rodzajWpisanego(nazwa) {
+  const r = rodzajNapoju(nazwa), czysta = normTxt(nazwaBezPojemnosci(nazwa));
+  return r && normTxt(r.nazwa) === czysta ? r : null;
+}

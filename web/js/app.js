@@ -1,6 +1,6 @@
 import { Store, bezpiecznyKlucz } from './store.js';
 import { listaZakupow, kosztDaniaOsobno, kosztNapojow, zl, fmtIlosc, naturalna, najtaniej, BEZ_ILOSCI, cenaJedn, oszczednoscSpizarni } from './koszty.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, pierwszeEmoji, dodajDoListyEmoji, RODZAJE_NAPOJOW, POJEMNOSCI, rodzajNapoju, pojemnoscZNazwy, fmtPoj, metkaNapoju, sztukNapoju } from './spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, pierwszeEmoji, dodajDoListyEmoji, RODZAJE_NAPOJOW, POJEMNOSCI, rodzajNapoju, rodzajWpisanego, nazwaBezPojemnosci, pojemnoscZNazwy, fmtPoj, metkaNapoju, sztukNapoju } from './spizarnia.js';
 import { czasyKroku, fmtCzas, minutniki, dodajMinutnik, usunMinutnik, ustawPowiadamianie, nieGasEkranu } from './gotowanie.js';
 import { parsuj, normalizuj } from './paragon.js';
 import { tekstZPdf, ocr } from './ocr.js';
@@ -85,14 +85,18 @@ function zapas() {
 }
 // ---------- napoje w spiżarni (jako produkty „w_n_…” z ikonką napoju) ----------
 /** Rodzaj napoju → klucz w spiżarni; nieznany rodzaj: po nazwie bez pojemności. */
-function rodzajDla(nazwa) {
-  const r = rodzajNapoju(nazwa); if (r) return { k: 'w_n_' + r.id, nazwa: r.nazwa, img: r.img };
+function rodzajDla(nazwa, wpisany = false) {
+  // najpierw wasz własny rodzaj, którego nazwa jest w całości w tej nazwie (np. „DZIK POMARANCZA 0,5L” → „Dzik pomarańcza”)
+  const nn = normTxt(nazwa), wl = Object.entries(S.wlasne || {}).filter(([k, w]) => w.polka === 'napoje' && !RODZAJE_NAPOJOW.some(r => 'w_n_' + r[0] === k))
+    .map(([k, w]) => [k, w, normTxt(nazwaBezPojemnosci(w.nazwa))]).filter(([, , c]) => c.length >= 3 && nn.includes(c)).sort((a, b) => b[2].length - a[2].length)[0];
+  if (wl) return { k: wl[0], nazwa: wl[1].nazwa, img: wl[1].img };
+  const r = wpisany ? rodzajWpisanego(nazwa) : rodzajNapoju(nazwa); if (r) return { k: 'w_n_' + r.id, nazwa: r.nazwa, img: r.img };
   const czysta = String(nazwa).replace(/(\d+(?:[.,]\d+)?)\s*(ml|l)\b/ig, '').replace(/\s+/g, ' ').trim();
   return { k: 'w_n_' + bezpiecznyKlucz(normalizuj(czysta)).slice(0, 50), nazwa: czysta, img: ikonaNapoju(czysta) };
 }
 /** Dokłada (szt < 0: zdejmuje) napój na półkę „Napoje”: rodzaj z nazwy, pojemność z oferty albo nazwy. Zwraca klucz. */
 function napojDoSpiz(n, szt, mlWym) {
-  const r = rodzajDla(n.nazwa), ml = mlWym || n.ml || pojemnoscZNazwy(n.nazwa) || 500;
+  const r = n.k ? { k: n.k, ...prod(n.k) } : rodzajDla(n.nazwa), ml = mlWym || n.ml || pojemnoscZNazwy(n.nazwa) || 500;
   if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka: 'napoje', emoji: '🥤', img: r.img, j: 'poj', dodano: Date.now() });
   const cur = SPIZ()[r.k], obj = cur && typeof cur === 'object' ? { ...cur } : {};
   obj[Math.round(ml)] = Math.max(0, (+obj[Math.round(ml)] || 0) + szt);
@@ -342,10 +346,11 @@ function zapiszWlasny(k) {
   const juz = Object.entries(S.wlasne || {}).find(([, w]) => normTxt(w.nazwa) === normTxt(nazwa));
   const jd = $('[data-wljedn]').value, il = parseFloat(($('[data-wlilosc]').value || '').replace(',', '.')) || 0;
   const j = { szt: 'szt', g: 'g', kg: 'g', ml: 'ml', l: 'ml' }[jd] || null, mn = jd === 'kg' || jd === 'l' ? 1000 : 1;
-  if (polka === 'napoje' && !juz) { const r = rodzajDla(nazwa), mlF = pojemnoscZNazwy(nazwa);
+  if (polka === 'napoje' && !juz) { const r = rodzajDla(nazwa, true), mlF = pojemnoscZNazwy(nazwa);
+    r.nazwa = r.k.startsWith('w_n_') && !rodzajWpisanego(nazwa) ? nazwaBezPojemnosci(nazwa) : r.nazwa;
     if (!S.wlasne?.[r.k]) store.ustaw(`wlasne/${r.k}`, { nazwa: r.nazwa, polka, emoji, img: r.img, j: 'poj', dodano: Date.now(), ...(wlWybrano ? ik : {}) });
     else if (wlWybrano) store.ustaw(`wlasne/${r.k}`, { ...S.wlasne[r.k], ...ik });
-    if (mlF) napojDoSpiz({ nazwa }, Math.max(1, Math.round(il) || 1), mlF);
+    if (mlF) napojDoSpiz({ nazwa, k: r.k }, Math.max(1, Math.round(il) || 1), mlF);
     arkuszNapoj(r.k); return; }
   const nk = juz?.[0] || `w_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   store.ustaw(`wlasne/${nk}`, { ...(juz ? juz[1] : {}), nazwa, polka, emoji, j, dodano: juz?.[1].dodano || Date.now(), ...(polka === 'napoje' && !juz ? { img: ikonaNapoju(nazwa) } : {}), ...(wlWybrano ? ik : {}) });
@@ -1282,11 +1287,11 @@ document.addEventListener('click', async e => {
     if (!S.wlasne?.[k]) store.ustaw(`wlasne/${k}`, { nazwa: r ? r[1] : prod(k)?.nazwa || 'Napój', polka: 'napoje', emoji: '🥤', img: r ? `img/produkty/napoj_${r[3]}.webp` : 'img/produkty/napoj_napoj.webp', j: 'poj', dodano: Date.now() });
     arkuszNapoj(k); return;
   }
-  if (d.npoj) { const n = prod(d.npoj); napojDoSpiz({ nazwa: n.nazwa }, +d.zm, +d.ml); arkuszNapoj(d.npoj); return; }
+  if (d.npoj) { const n = prod(d.npoj); napojDoSpiz({ nazwa: n.nazwa, k: d.npoj }, +d.zm, +d.ml); arkuszNapoj(d.npoj); return; }
   if (d.pojdodaj) {
     const tx = ($('[data-pojinna]').value || '').trim(), ml = pojemnoscZNazwy(/[a-z]/i.test(tx) ? tx : `${tx} ${parseFloat(tx.replace(',', '.')) >= 50 ? 'ml' : 'l'}`);
     if (!ml) { toast('Wpisz pojemność, np. 0,75 l albo 250 ml'); return; }
-    napojDoSpiz({ nazwa: prod(d.pojdodaj).nazwa }, 1, ml); arkuszNapoj(d.pojdodaj); return;
+    napojDoSpiz({ nazwa: prod(d.pojdodaj).nazwa, k: d.pojdodaj }, 1, ml); arkuszNapoj(d.pojdodaj); return;
   }
   if ('wlasnynowy' in d) { arkuszWlasny(null, d.wlasnynowy); return; }
   if (d.wlasnyedytuj) { arkuszWlasny(d.wlasnyedytuj); return; }

@@ -4,7 +4,7 @@
 import { parsuj } from '../js/paragon.js';
 import { naturalna, zrKoszt, listaZakupow, oszczednoscSpizarni } from '../js/koszty.js';
 import { czasyKroku, fmtCzas } from '../js/gotowanie.js';
-import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, rodzajNapoju, pojemnoscZNazwy, metkaNapoju, pierwszeEmoji, dodajDoListyEmoji } from '../js/spizarnia.js';
+import { zgadnijWlasny, domyslneDniWaznosci, dniMiedzy, ikonaNapoju, podobneNazwy, rodzajNapoju, pojemnoscZNazwy, metkaNapoju, rodzajWpisanego, pierwszeEmoji, dodajDoListyEmoji } from '../js/spizarnia.js';
 import { ulozPule, rozloz, karaUlozenia } from '../js/plan.js';
 import { resztaTygodnia, saldo, prognoza, doRozliczenia, paragonyTygodnia } from '../js/skarbonka.js';
 const out = []; let ok = 0, bad = 0;
@@ -73,6 +73,9 @@ eq('napoje: pojemność z nazwy', ['COCA COLA 1,5L', 'Pepsi 0.33 l', 'Woda 500ml
 eq('napoje: metka', [metkaNapoju({ 330: 4, 1500: 2 }), metkaNapoju({ 500: 1 })], ['2×1,5 l + 4×0,33 l', '1×0,5 l']);
 eq('własne emoji: pierwszy grafem', ['🥥', 'ab', '👨‍👩‍👧 x', '👍🏽', '🇵🇱', 'x🍓y', '', '❤️'].map(pierwszeEmoji), ['🥥', null, '👨‍👩‍👧', '👍🏽', '🇵🇱', '🍓', null, '❤️']);
 eq('własne emoji: lista', dodajDoListyEmoji(['🍓', '🥥'], '🥥'), ['🥥', '🍓']);
+eq('napoje: marka bez „energy” to nie energetyk', ['Dzik pomarańcza', 'Tiger cytryna zero', 'Black woda', 'Oshee pomarańcza', '4Move zero', 'Dzik Energy mango', 'Tiger Energy Drink', 'Sok pomarańczowy 1l', 'Napój energetyczny Dzik'].map(n => rodzajNapoju(n)?.id ?? null), [null, null, 'woda', null, null, 'energetyk', 'energetyk', 'sok_pomaranczowy', 'energetyk']);
+eq('napoje: wpisana nazwa łączy się z rodzajem tylko dokładnie', ['Dzik pomarańcza', 'Cola zero', 'Cola zero 1,5 l', 'Energetyk', 'Dzik energy'].map(n => rodzajWpisanego(n)?.id ?? null), [null, 'cola_zero', 'cola_zero', 'energetyk', null]);
+eq('napoje: marka → półka napoje', ['Dzik pomarańcza', 'Tiger cytryna', 'Oshee', 'Kubuś'].map(n => zgadnijWlasny(n).polka), ['napoje', 'napoje', 'napoje', 'napoje']);
 // tryb gotowania: minutniki z tekstu kroku
 eq('gotowanie: czasy z kroku', [czasyKroku('Gotuj 15 min, potem 3–4 minuty na małym ogniu'), czasyKroku('Piecz 1 godz.'), czasyKroku('Wymieszaj.')], [[15, 4], [60], []]);
 eq('gotowanie: format czasu', [fmtCzas(125), fmtCzas(3725), fmtCzas(-3)], ['2:05', '1:02:05', '0:00']);
